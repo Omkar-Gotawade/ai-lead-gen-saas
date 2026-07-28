@@ -15,12 +15,13 @@ import {
   Zap,
   CreditCard,
   ChevronDown,
+  Sparkles,
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */
 const mainNav = [
   { name: 'Leads',          to: '/leads',          icon: Users },
-  { name: 'Discover',       to: '/discover-leads', icon: Search },
+  { name: 'AI Discovery',   to: '/ai-discovery',   icon: Sparkles },
   { name: 'Campaigns',      to: '/campaigns',      icon: Mail },
   { name: 'Analytics',      to: '/metrics',        icon: BarChart2 },
   { name: 'Deliverability', to: '/deliverability', icon: ShieldCheck },

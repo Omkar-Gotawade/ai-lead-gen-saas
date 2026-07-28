@@ -38,6 +38,16 @@ class Settings(BaseSettings):
     OPENROUTER_FALLBACK_MODELS: str = "openai/gpt-oss-20b:free,google/gemma-3-4b-it:free"
     OPENROUTER_HTTP_REFERER: str = ""
     OPENROUTER_APP_NAME: str = "lead-gen"
+
+    # ── Provider-agnostic LLM (used for AI Discovery) ─────────────────────
+    # Change AI_PROVIDER to switch — no code changes needed.
+    # Supported: openrouter | openai | gemini | anthropic
+    AI_PROVIDER: str = "openrouter"
+    AI_API_KEY: str = ""           # Set the key for your chosen provider
+    AI_MODEL: str = ""             # Leave blank to use provider default
+    AI_FALLBACK_MODELS: str = ""   # Comma-separated fallback model slugs
+    AI_HTTP_REFERER: str = ""      # Only used with openrouter
+    AI_APP_NAME: str = "prosario"  # Only used with openrouter
     
     # Encryption (for sensitive data like SMTP passwords) - READ FROM .env FILE
     ENCRYPTION_KEY: str = ""

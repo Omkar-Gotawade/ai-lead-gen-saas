@@ -9,6 +9,7 @@ from .sequence_steps import router as sequence_steps_router
 from .lead_discovery import router as lead_discovery_router
 from .ai_config import router as ai_config_router
 from .spam_check import router as spam_check_router
+from .ai_discovery import router as ai_discovery_router
 
 __all__ = [
     "auth_router",
@@ -21,4 +22,5 @@ __all__ = [
     "lead_discovery_router",
     "ai_config_router",
     "spam_check_router",
+    "ai_discovery_router",
 ]

@@ -17,7 +17,7 @@ const CampaignEditor   = lazy(() => import('./pages/CampaignEditor'))
 const MetricsDashboard = lazy(() => import('./pages/MetricsDashboard'))
 const WebhooksDebug    = lazy(() => import('./pages/WebhooksDebug'))
 const Deliverability   = lazy(() => import('./pages/Deliverability'))
-const DiscoverLeadsPage = lazy(() => import('./pages/DiscoverLeadsPage'))
+const AiDiscovery      = lazy(() => import('./pages/AiDiscovery'))
 const Settings         = lazy(() => import('./pages/Settings'))
 const Pricing          = lazy(() => import('./pages/Pricing'))
 
@@ -50,7 +50,7 @@ function App() {
                   }
                 >
                   <Route path="leads"              element={<Leads />} />
-                  <Route path="discover-leads"     element={<DiscoverLeadsPage />} />
+                  <Route path="ai-discovery"       element={<AiDiscovery />} />
                   <Route path="campaigns"          element={<Campaigns />} />
                   <Route path="campaigns/:campaignId" element={<CampaignEditor />} />
                   <Route path="metrics"            element={<MetricsDashboard />} />

@@ -8,7 +8,7 @@ Uses Google Gemini AI to:
 """
 from typing import Dict, Optional
 import logging
-import google.generativeai as genai
+from app.services.llm_client import LlmClient
 
 logger = logging.getLogger(__name__)
 
@@ -16,17 +16,14 @@ logger = logging.getLogger(__name__)
 class CompanyEnrichmentService:
     """Service for AI-powered company data enrichment."""
     
-    def __init__(self, api_key: str, model: str = "gemini-1.5-flash"):
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         """Initialize enrichment service.
         
         Args:
-            api_key: Google Gemini API key
-            model: Gemini model to use
+            api_key: Not used (read from settings by LlmClient)
+            model: Not used (read from settings by LlmClient)
         """
-        self.api_key = api_key
-        self.model = model
-        genai.configure(api_key=api_key)
-        self.client = genai.GenerativeModel(model)
+        self.client = LlmClient()
     
     def enrich_company(
         self,
@@ -61,22 +58,20 @@ class CompanyEnrichmentService:
             prompt = self._build_enrichment_prompt(content_sample, domain)
             
             # Build full prompt with system context
-            full_prompt = (
-                "You are a business intelligence analyst specializing in B2B company research.\n\n"
-                + prompt
-            )
+            system_prompt = "You are a business intelligence analyst specializing in B2B company research."
             
-            # Call Gemini
-            response = self.client.generate_content(
-                full_prompt,
-                generation_config=genai.types.GenerationConfig(
-                    temperature=0.3,
-                    max_output_tokens=500,
-                )
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt}
+            ]
+            
+            # Call LlmClient
+            ai_response = self.client.chat(
+                messages=messages,
+                temperature=0.3
             )
             
             # Parse response
-            ai_response = response.text.strip()
             enriched_data = self._parse_ai_response(ai_response)
             
             logger.info(f"Successfully enriched company data for {domain}")

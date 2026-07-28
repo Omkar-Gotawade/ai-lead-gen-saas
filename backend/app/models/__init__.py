@@ -12,6 +12,7 @@ from .lead_tag import LeadTag
 from .lead_discovery_job import LeadDiscoveryJob
 from .discovered_domain import DiscoveredDomain
 from .email_warmup_domain import EmailWarmupDomain
+from .ai_discovery_session import AiDiscoverySession
 
 __all__ = [
     "User",
@@ -29,4 +30,5 @@ __all__ = [
     "LeadDiscoveryJob",
     "DiscoveredDomain",
     "EmailWarmupDomain",
+    "AiDiscoverySession",
 ]
