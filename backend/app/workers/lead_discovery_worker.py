@@ -20,17 +20,14 @@ from ..database import SessionLocal
 from ..models.lead_discovery_job import LeadDiscoveryJob
 from ..models.discovered_domain import DiscoveredDomain
 from ..models.lead import Lead
-from ..services.apollo_service import ApolloService
-from ..services.icypeas_service import IcypeasService
-from ..services.pdl_service import PDLService
-from ..services.snov_service import SnovService
 from ..services.serp_scraper import SerpScraper
 from ..services.domain_crawler import DomainCrawler
-from ..services.hunter_service import HunterService
 from ..services.abstract_email_validator import AbstractEmailValidator
-from ..services.zenrows_scraper import ZenRowsScraper
+from ..services.jina_scraper import JinaScraper
 from ..services.apify_linkedin_service import ApifyLinkedInService
 from ..services.company_enrichment import CompanyEnrichmentService
+from ..services.email_pattern_miner import EmailPatternMiner
+from ..services import smtp_validator as smtp_val
 from ..config import settings
 
 logger = logging.getLogger(__name__)
@@ -229,65 +226,29 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         db.commit()
         logger.info("Starting job %s  keywords=%r", job_id, job.keywords)
 
-        pdl_key = (getattr(settings, "PDL_API_KEY", "") or "").strip()
-        icypeas_key = (getattr(settings, "ICYPEAS_API_KEY", "") or "").strip()
-        apollo_key = (getattr(settings, "APOLLO_API_KEY", "") or "").strip()
-        snov_id = (getattr(settings, "SNOV_CLIENT_ID", "") or "").strip()
-        snov_secret = (getattr(settings, "SNOV_CLIENT_SECRET", "") or "").strip()
         serp_key = (getattr(settings, "SERP_API_KEY", "") or "").strip()
-        hunter_key = (getattr(settings, "HUNTER_API_KEY", "") or "").strip()
-        zenrows_key = (getattr(settings, "ZENROWS_API_KEY", "") or "").strip()
+        jina_key = (getattr(settings, "JINA_API_KEY", "") or "").strip()
         abstract_key = (getattr(settings, "ABSTRACT_API_KEY", "") or "").strip()
         apify_token = (getattr(settings, "APIFY_API_TOKEN", "") or "").strip()
 
         people = None
         pipeline = "serp_crawl"
 
-        # --- Pipeline 0: SERP -> ZenRows -> Gemini -> (Hunter or Apify) -> Abstract ---
-        if serp_key and (hunter_key or apify_token):
+        # --- Pipeline 0: SERP -> Jina -> Gemini -> Apify -> EmailMiner -> SMTP ---
+        if serp_key and apify_token:
             result = _serp_business_leads_pipeline(
                 job=job,
                 max_results=max(30, max_results * 3),
                 serp_api_key=serp_key,
-                hunter_api_key=hunter_key,
-                zenrows_api_key=zenrows_key,
+                jina_api_key=jina_key,
                 abstract_api_key=abstract_key,
                 apify_token=apify_token,
+                db=db,
             )
             if result:
-                people, pipeline = result, "serp_zenrows_hunter_abstract"
+                people, pipeline = result, "serp_jina_apify_abstract"
             else:
                 logger.warning("Business lead pipeline returned 0 leads -- falling through")
-
-        # --- Pipeline 1: People Data Labs ---
-        if pdl_key:
-            result = _pdl_pipeline(job, pdl_key, max(30, max_results * 3))
-            if result:
-                people, pipeline = result, "pdl"
-            else:
-                logger.warning("PDL returned 0 results -- falling through")
-
-        # --- Pipeline 2: Icypeas (Gmail OK, 5k free/mo) ---
-        if people is None and icypeas_key:
-            result = _icypeas_pipeline(job, icypeas_key, max(30, max_results * 3))
-            if result:
-                people, pipeline = result, "icypeas"
-            else:
-                logger.warning("Icypeas returned 0 results -- falling through")
-
-        # --- Pipeline 3: Apollo.io (paid API plan) ---
-        if people is None and apollo_key:
-            result = _apollo_pipeline(job, apollo_key, max(30, max_results * 3))
-            if result:
-                people, pipeline = result, "apollo"
-            else:
-                logger.warning("Apollo returned 0 results -- falling through to next pipeline")
-
-        # --- Pipeline 4: Snov.io ---
-        if people is None and snov_id and snov_secret:
-            result = _snov_pipeline(job, snov_id, snov_secret, max(30, max_results * 3))
-            if result:
-                people, pipeline = result, "snov"
 
         # --- Pipeline 5: SERP + crawl fallback ---
         if people is None:
@@ -348,80 +309,11 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
 # Pipeline implementations
 # ---------------------------------------------------------------------------
 
-def _icypeas_pipeline(job, api_key, max_results):
-    scraper = SerpScraper(serp_api_key=(getattr(settings, "SERP_API_KEY", "") or None))
-    domains = scraper.search_companies(
-        keywords=job.keywords,
-        location=job.location,
-        industry=job.industry,
-        max_results=100,
-    )
-    icypeas = IcypeasService(api_key=api_key)
-    people = []
-    per_domain = max(3, max_results // max(len(domains), 1))
-    for d in domains:
-        unique_domains_found = len(set(p.get("company_domain") or p.get("company", "") for p in people))
-        if unique_domains_found >= max_results:
-            break
-        domain = d.get("domain", "")
-        if domain:
-            people.extend(icypeas.domain_search(
-                domain=domain,
-                company=d.get("company_name", ""),
-                limit=per_domain,
-            ))
-    return people
-
-
-def _pdl_pipeline(job, api_key, max_results):
-    svc = PDLService(api_key=api_key)
-    return svc.search_multiple_pages(
-        keywords=job.keywords,
-        location=job.location or None,
-        industry=job.industry or None,
-        job_title=getattr(job, "job_title", None),
-        seniority=getattr(job, "seniority", None),
-        max_results=max_results,
-    )
-
-
-def _apollo_pipeline(job, api_key, max_results):
-    svc = ApolloService(api_key=api_key)
-    return svc.search_multiple_pages(
-        keywords=job.keywords,
-        location=job.location or None,
-        industry=job.industry or None,
-        job_title=getattr(job, "job_title", None),
-        seniority=getattr(job, "seniority", None),
-        max_results=max_results,
-    )
-
-
-def _snov_pipeline(job, client_id, client_secret, max_results):
-    scraper = SerpScraper(serp_api_key=(getattr(settings, "SERP_API_KEY", "") or None))
-    domains = scraper.search_companies(
-        keywords=job.keywords,
-        location=job.location,
-        industry=job.industry,
-        max_results=100,
-    )
-    snov = SnovService(client_id=client_id, client_secret=client_secret)
-    people = []
-    per_domain = max(3, max_results // max(len(domains), 1))
-    for d in domains:
-        unique_domains_found = len(set(p.get("company_domain") or p.get("company", "") for p in people))
-        if unique_domains_found >= max_results:
-            break
-        domain = d.get("domain", "")
-        if domain:
-            people.extend(snov.domain_search(domain=domain, limit=per_domain))
-    return people
-
-
 def _serp_crawl_pipeline(job, max_results, db):
     """Legacy pipeline. Mutates job stats directly and commits to db."""
     serp_api_key = (getattr(settings, "SERP_API_KEY", "") or None)
-    scraper = SerpScraper(serp_api_key=serp_api_key)
+    apify_token = (getattr(settings, "APIFY_API_TOKEN", "") or None)
+    scraper = SerpScraper(serp_api_key=serp_api_key, apify_token=apify_token)
     domains = scraper.search_companies(
         keywords=job.keywords, location=job.location,
         industry=job.industry, max_results=max_results,
@@ -518,22 +410,21 @@ def _serp_business_leads_pipeline(
     job,
     max_results,
     serp_api_key,
-    hunter_api_key,
-    zenrows_api_key,
+    jina_api_key,
     abstract_api_key,
     apify_token,
+    db,
 ):
     """Discover real person leads with validated work emails.
 
     Flow:
     1) SERP finds company domains
-    2) ZenRows/DomainCrawler scrapes company website text
+    2) Jina/DomainCrawler scrapes company website text
     3) Gemini enriches company summary/insights
-    4) Hunter finds person emails at domain
+    4) Apify enriches missing LinkedIn profile URLs & finds people
     5) Abstract validates emails
-    6) Apify optionally enriches missing LinkedIn profile URLs
     """
-    scraper = SerpScraper(serp_api_key=serp_api_key)
+    scraper = SerpScraper(serp_api_key=serp_api_key, apify_token=apify_token)
     domains = scraper.search_companies(
         keywords=job.keywords,
         location=job.location,
@@ -543,10 +434,31 @@ def _serp_business_leads_pipeline(
     if not domains:
         return []
 
-    hunter = HunterService(api_key=hunter_api_key) if hunter_api_key else None
-    zenrows = ZenRowsScraper(api_key=zenrows_api_key)
+    # Filter out companies we already have leads for
+    existing_companies = [c[0] for c in db.query(Lead.company).filter(Lead.org_id == job.org_id, Lead.company.isnot(None)).all()]
+    existing_normalized = {_normalize_company_name(ec) for ec in existing_companies}
+    
+    filtered_domains = []
+    for d in domains:
+        norm_domain = _normalize_company_name(d.get("domain", ""))
+        norm_name = _normalize_company_name(d.get("company_name", ""))
+        
+        # If the domain or company name matches one we already have, skip it
+        if (norm_domain and norm_domain in existing_normalized) or (norm_name and norm_name in existing_normalized):
+            logger.info("Skipping already-mined company: %s", d.get("domain"))
+            continue
+            
+        filtered_domains.append(d)
+
+    domains = filtered_domains
+    if not domains:
+        logger.warning("All found domains were already in the DB.")
+        return []
+
+    jina = JinaScraper(api_key=jina_api_key)
     validator = AbstractEmailValidator(api_key=abstract_api_key) if abstract_api_key else None
     apify = ApifyLinkedInService(api_token=apify_token) if apify_token else None
+    email_miner = EmailPatternMiner(jina_key=jina_api_key)
 
     enrichment = None
     gemini_key = (getattr(settings, "GEMINI_API_KEY", "") or "").strip()
@@ -560,18 +472,16 @@ def _serp_business_leads_pipeline(
             logger.warning("Could not initialize CompanyEnrichmentService: %s", exc)
 
     people = []
-    per_domain_limit = max(2, min(8, (max_results // max(len(domains), 1)) + 1))
-
+    
     for domain_row in domains:
-        unique_domains_found = len(set(p.get("company_domain") or p.get("company", "") for p in people))
-        if unique_domains_found >= max_results:
+        if len(people) >= max_results:
             break
 
         domain = (domain_row.get("domain") or "").strip().lower()
         if not domain:
             continue
 
-        scraped = zenrows.scrape_company(domain)
+        scraped = jina.scrape_company(domain)
         company_name = scraped.get("company_name") or domain_row.get("company_name") or domain
         company_description = scraped.get("company_description") or ""
         raw_content = scraped.get("raw_content") or ""
@@ -588,48 +498,113 @@ def _serp_business_leads_pipeline(
             except Exception as exc:
                 logger.warning("Gemini enrichment failed for %s: %s", domain, exc)
 
-        if hunter:
-            raw_people = hunter.domain_search(domain=domain, company=company_name, limit=per_domain_limit * 2)
-        elif apify:
+        if apify:
             raw_people = apify.find_people_for_company(
                 company=company_name,
                 domain=domain,
                 job_title=getattr(job, "job_title", None),
                 location=job.location,
-                limit=per_domain_limit * 2,
+                # Fetch plenty of raw Google results because the strict 
+                # current-employment validation filters out ~80% of them.
+                limit=30,
             )
         else:
             raw_people = []
 
+        # --- Mine real emails from company website (in-house, free) ---
+        mined = email_miner.mine(domain)
+        email_pattern = mined.get("pattern")          # e.g. "firstname.lastname"
+        pattern_conf = mined.get("pattern_confidence", 0)
+        real_emails_found = mined.get("real_emails", [])
+
+        # Boost raw_people with anyone whose real email we already found on-site
+        found_names = set()
+        for real_email in real_emails_found:
+            local = real_email.split("@")[0]
+            # Only add if it's a personal email (not generic)
+            if local in _GENERIC_LOCAL_PARTS:
+                continue
+            # We can't reliably map email->name here, but we can surface as a lead directly
+            # Append a stub person with the real email; name will be inferred from local part
+            parts = local.replace(".", " ").replace("_", " ").split()
+            if len(parts) >= 2:
+                raw_people.append({
+                    "first_name": parts[0].capitalize(),
+                    "last_name": parts[-1].capitalize(),
+                    "email": real_email,
+                    "title": "",
+                    "seniority": "",
+                    "company": company_name,
+                    "company_domain": domain,
+                    "industry": "",
+                    "linkedin_url": "",
+                    "location": job.location or "",
+                    "source": "website_crawl",
+                    "email_validation": {"is_deliverable": True, "quality_score": 1.0},
+                })
+                found_names.add(local)
+
         for person in raw_people:
             email = (person.get("email") or "").strip().lower()
 
-            # If Apify provided no direct email, generate candidates and validate.
-            if not email and apify:
+            # Step 1: Use discovered pattern + SMTP validation (in-house, 100% free)
+            if not email:
+                first_name = person.get("first_name") or ""
+                last_name = person.get("last_name") or ""
+                candidates = email_miner.generate_candidates(
+                    first_name=first_name,
+                    last_name=last_name,
+                    domain=domain,
+                    pattern=email_pattern,
+                )
+                for candidate in candidates:
+                    smtp_result = smtp_val.validate(candidate)
+                    code = smtp_result.get("smtp_code")
+                    deliverable = smtp_result.get("is_deliverable")
+
+                    if deliverable is True:
+                        # SMTP confirmed: mailbox exists
+                        email = candidate
+                        person["email_validation"] = {
+                            "is_deliverable": True,
+                            "quality_score": 0.95,
+                            "source": "smtp_verify",
+                        }
+                        logger.info("SMTP confirmed: %s", email)
+                        break
+                    elif deliverable is None and smtp_result.get("catch_all"):
+                        # Catch-all server — accept pattern-based email if pattern confidence is high
+                        if pattern_conf >= 60 or (not email_pattern and candidates.index(candidate) == 0):
+                            email = candidate
+                            person["email_validation"] = {
+                                "is_deliverable": None,
+                                "quality_score": pattern_conf / 100.0,
+                                "source": "pattern_inference",
+                                "note": "catch-all server",
+                            }
+                            break
+                    # smtp_code 550/551 = definitely doesn't exist, try next candidate
+
+            # Step 2: Fall back to Abstract API validator if available
+            if not email and validator:
                 first_name = person.get("first_name") or ""
                 last_name = person.get("last_name") or ""
                 for candidate in _generate_candidate_emails(first_name, last_name, domain):
-                    if validator:
-                        verdict = validator.validate(candidate)
-                        if verdict.get("is_deliverable"):
-                            email = candidate
-                            person["email_validation"] = verdict
-                            break
-                    else:
-                        # Without validator, prefer safer pattern only.
+                    verdict = validator.validate(candidate)
+                    if verdict.get("is_deliverable"):
                         email = candidate
+                        person["email_validation"] = verdict
                         break
 
             if not _is_business_email(email):
                 continue
             person["email"] = email
 
-            if validator:
-                if not person.get("email_validation"):
-                    verdict = validator.validate(email)
-                    if not verdict.get("is_deliverable"):
-                        continue
-                    person["email_validation"] = verdict
+            if validator and not person.get("email_validation"):
+                verdict = validator.validate(email)
+                if not verdict.get("is_deliverable"):
+                    continue
+                person["email_validation"] = verdict
 
             first_name = (person.get("first_name") or "").strip()
             last_name = (person.get("last_name") or "").strip()
@@ -651,7 +626,21 @@ def _serp_business_leads_pipeline(
             person["company_summary"] = enriched.get("summary") or company_description
             person["key_insights"] = enriched.get("key_insights")
             person["pain_points"] = enriched.get("pain_points")
-            person["source"] = "serp+hunter"
+            person["source"] = "serp+inhouse"
+
+            # Dedup by email — never add the same email address twice
+            existing_emails = {p.get("email", "").lower() for p in people}
+            if email.lower() in existing_emails:
+                logger.debug("Skipping duplicate email: %s", email)
+                continue
+
+            # Cap per-domain: at most 2 leads from the same company domain
+            # to ensure diversity across companies
+            domain_count = sum(1 for p in people if p.get("company_domain") == domain)
+            if domain_count >= 2:
+                logger.debug("Skipping %s: already have %d leads from %s", email, domain_count, domain)
+                continue
+
             people.append(person)
 
     return people

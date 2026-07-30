@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     
     # v1: Lead Discovery & Enrichment - READ FROM .env FILE
     SERP_API_KEY: str = ""  # Optional: SerpAPI key for better search results
-    ZENROWS_API_KEY: str = ""  # Optional: ZenRows key for website scraping
+    JINA_API_KEY: str = ""  # Optional: Jina AI key for website scraping
     APIFY_API_TOKEN: str = ""  # Optional: Apify token for LinkedIn/profile enrichment
     HUNTER_API_KEY: str = ""  # Optional: Hunter.io key for business email discovery
     ABSTRACT_API_KEY: str = ""  # Optional: Abstract email validation key

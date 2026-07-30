@@ -34,7 +34,7 @@ async def start_lead_discovery(
     """Start a new lead discovery job.
 
     Automatically selects the best available source:
-            1. SerpAPI -> ZenRows -> Gemini -> Hunter -> Abstract (business leads)
+            1. SerpAPI -> Jina -> Gemini -> Apify -> Abstract (business leads)
             2. PDL / Icypeas / Apollo / Snov fallbacks (when configured)
             3. SERP + website crawl legacy fallback
     """

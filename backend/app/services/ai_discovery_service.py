@@ -71,7 +71,7 @@ _QUALIFY_SYSTEM = """You are a senior sales development representative (SDR) exp
 Your task is to qualify a list of discovered leads against an Ideal Customer Profile (ICP)
 and assign each a fit score.
 
-Always respond with a single valid JSON array — no markdown, no explanation outside JSON."""
+Always respond with a single valid JSON object — no markdown, no explanation outside JSON."""
 
 _QUALIFY_USER_TEMPLATE = """ICP:
 {icp_json}
@@ -79,7 +79,8 @@ _QUALIFY_USER_TEMPLATE = """ICP:
 Leads to qualify:
 {leads_json}
 
-For each lead, return a JSON array element:
+Return a JSON object with a single key "scored_leads" containing an array.
+For each lead, the array element must be:
 {{
   "lead_id": "the lead id",
   "score": 0-100,
@@ -94,7 +95,7 @@ Scoring guide:
 - 40-59:  Partial fit (1 of 3 match)
 - 0-39:   Poor fit
 
-Return ONLY the JSON array. No text before or after."""
+Return ONLY the JSON object. No text before or after."""
 
 
 # ---------------------------------------------------------------------------
@@ -217,6 +218,19 @@ class AiDiscoveryService:
 
             try:
                 batch_results = self._client.chat_json(messages, temperature=0.2)
+                
+                # If it's a dict, try to extract the list of leads
+                if isinstance(batch_results, dict):
+                    extracted = None
+                    for val in batch_results.values():
+                        if isinstance(val, list):
+                            extracted = val
+                            break
+                    if extracted is not None:
+                        batch_results = extracted
+                    else:
+                        batch_results = [batch_results]
+
                 if isinstance(batch_results, list):
                     qualifications.extend(batch_results)
                 else:

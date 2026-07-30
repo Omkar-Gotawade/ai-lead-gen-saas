@@ -36,11 +36,13 @@ _PROVIDER_DEFAULTS: Dict[str, str] = {
     "openai":     "gpt-4o-mini",
     "gemini":     "gemini-1.5-flash",
     "anthropic":  "claude-3-haiku-20240307",
+    "groq":       "llama-3.3-70b-versatile",
 }
 
 _OPENAI_COMPAT_BASE: Dict[str, str] = {
     "openrouter": "https://openrouter.ai/api/v1",
     "openai":     "https://api.openai.com/v1",
+    "groq":       "https://api.groq.com/openai/v1",
 }
 
 MAX_RETRIES = 3
@@ -51,7 +53,7 @@ class LlmClient:
     """Provider-agnostic LLM wrapper.
 
     Config keys read from settings (all optional, have defaults):
-      AI_PROVIDER          str   openrouter | openai | gemini | anthropic
+      AI_PROVIDER          str   openrouter | openai | gemini | anthropic | groq
       AI_API_KEY           str   API key for the chosen provider
       AI_MODEL             str   model slug; uses provider default if blank
       AI_FALLBACK_MODELS   str   comma-separated fallbacks (openai-compat only)
@@ -104,7 +106,7 @@ class LlmClient:
         Raises:
             RuntimeError: If all retries / fallbacks are exhausted.
         """
-        if self.provider in ("openrouter", "openai"):
+        if self.provider in ("openrouter", "openai", "groq"):
             return self._chat_openai_compat(
                 messages, json_mode=json_mode,
                 model_override=model_override, temperature=temperature,

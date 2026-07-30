@@ -1,151 +1,139 @@
 """Hunter.io email finder service.
 
-Hunter.io maintains a B2B email database built from public sources on the web.
+Uses the Hunter.io API to find real, verified email addresses for people
+at a given company domain. This is the most reliable free-tier option for
+getting genuine business emails without guessing.
 
-Domain Search  – finds all known professional emails at a company domain.
-Email Finder   – guesses a specific person's email given name + domain.
-
-Free tier  :  25 searches / month
-Paid       :  from $34 / month
-API docs   :  https://hunter.io/api-documentation
-
-Usage:
-    service = HunterService(api_key="your_key")
-    people = service.domain_search("stripe.com")
+Free tier: 25 searches/month.
 """
-import requests
 import logging
 from typing import Optional, List, Dict
 
-logger = logging.getLogger(__name__)
+import requests
 
-_GENERIC_LOCAL_PARTS = frozenset({
-    "info", "contact", "support", "admin", "hello", "team", "sales", "hr",
-    "office", "billing", "noreply", "no-reply", "help", "service", "general",
-    "enquiries", "enquiry", "mail", "webmaster", "postmaster",
-})
+logger = logging.getLogger(__name__)
 
 
 class HunterService:
-    """Email search via Hunter.io API."""
+    """Find real verified emails using Hunter.io."""
 
     BASE_URL = "https://api.hunter.io/v2"
 
     def __init__(self, api_key: str):
-        self.api_key = api_key
+        self.api_key = (api_key or "").strip()
 
-    # ──────────────────────────────────────────────
-    # Public API
-    # ──────────────────────────────────────────────
-
-    def domain_search(
+    def find_email(
         self,
-        domain: str,
-        company: Optional[str] = None,
-        limit: int = 10,
-    ) -> List[Dict]:
-        """Find all known professional email addresses at a domain.
-
-        Args:
-            domain   : Company domain, e.g. "stripe.com"
-            company  : Human-readable company name (for display only)
-            limit    : Max results to return
-
-        Returns:
-            List of normalised person dicts.
-        """
-        try:
-            resp = requests.get(
-                f"{self.BASE_URL}/domain-search",
-                params={
-                    "domain": domain,
-                    "api_key": self.api_key,
-                    "limit": min(limit, 100),
-                    "type": "personal",  # prefer personal over generic addresses
-                },
-                timeout=15,
-            )
-            resp.raise_for_status()
-            data = resp.json().get("data", {}) or {}
-            raw_emails = data.get("emails") or []
-            logger.info("Hunter: found %d emails at %s", len(raw_emails), domain)
-            return [
-                p for p in (self._normalize_email(e, domain, company or domain) for e in raw_emails)
-                if p
-            ]
-        except requests.HTTPError as exc:
-            status = exc.response.status_code if exc.response is not None else "?"
-            logger.error("Hunter HTTP error %s for domain %s", status, domain)
-            return []
-        except Exception as exc:
-            logger.error("Hunter domain search failed for %s: %s", domain, exc)
-            return []
-
-    def email_finder(
-        self,
-        domain: str,
         first_name: str,
         last_name: str,
-    ) -> Optional[str]:
-        """Guess a specific person's work email.
+        domain: str,
+    ) -> Optional[Dict]:
+        """Find and verify an email for a specific person at a domain.
 
-        Args:
-            domain      : Company domain, e.g. "stripe.com"
-            first_name  : Person's first name
-            last_name   : Person's last name
-
-        Returns:
-            Email address string if found and high-confidence, else None.
+        Returns a dict with email, score, status or None if not found.
+        Hunter confidence score: 0-100. Scores >= 50 are reliable.
         """
+        if not self.api_key or not first_name or not domain:
+            return None
+
         try:
-            resp = requests.get(
+            response = requests.get(
                 f"{self.BASE_URL}/email-finder",
                 params={
                     "domain": domain,
                     "first_name": first_name,
-                    "last_name": last_name,
+                    "last_name": last_name or "",
                     "api_key": self.api_key,
                 },
                 timeout=15,
             )
-            resp.raise_for_status()
-            data = resp.json().get("data", {}) or {}
-            result = data.get("result")
-            # Skip low confidence / risky guesses
-            if result in ("risky", "webmail"):
+            response.raise_for_status()
+            data = response.json() or {}
+            d = data.get("data", {})
+
+            email = (d.get("email") or "").strip().lower()
+            score = int(d.get("score") or 0)
+            verification = d.get("verification") or {}
+            status = (verification.get("status") or d.get("status") or "").lower()
+
+            if not email or score < 30:
                 return None
-            return data.get("email") or None
+
+            is_deliverable = status in ("valid",) or (status == "accept_all" and score >= 50)
+
+            return {
+                "email": email,
+                "score": score,
+                "status": status,
+                "is_deliverable": is_deliverable,
+                "source": "hunter.io",
+            }
+
         except Exception as exc:
-            logger.error("Hunter email finder failed: %s", exc)
+            logger.warning("Hunter email-finder failed for %s %s @ %s: %s", first_name, last_name, domain, exc)
             return None
 
-    # ──────────────────────────────────────────────
-    # Private helpers
-    # ──────────────────────────────────────────────
+    def domain_search(
+        self,
+        domain: str,
+        limit: int = 10,
+    ) -> List[Dict]:
+        """Search all known emails for a domain.
 
-    def _normalize_email(self, raw: Dict, domain: str, company: str) -> Optional[Dict]:
-        email = (raw.get("value") or "").strip().lower()
-        if not email or "@" not in email:
-            return None
+        Returns a list of person dicts with real emails. Useful when we want to
+        find anyone at a company without knowing their name first.
+        """
+        if not self.api_key or not domain:
+            return []
 
-        local = email.split("@")[0]
-        if local in _GENERIC_LOCAL_PARTS:
-            return None
+        try:
+            params = {
+                "domain": domain,
+                "limit": min(limit, 100),
+                "api_key": self.api_key,
+                "type": "personal",
+            }
 
-        confidence = raw.get("confidence") or 0
-        if confidence < 30:
-            return None
+            response = requests.get(
+                f"{self.BASE_URL}/domain-search",
+                params=params,
+                timeout=20,
+            )
+            response.raise_for_status()
+            data = response.json() or {}
+            emails_data = (data.get("data") or {}).get("emails") or []
 
-        return {
-            "first_name": (raw.get("first_name") or "").strip(),
-            "last_name": (raw.get("last_name") or "").strip(),
-            "email": email,
-            "title": (raw.get("position") or "").strip(),
-            "seniority": (raw.get("seniority") or "").strip(),
-            "company": company,
-            "company_domain": domain,
-            "industry": "",
-            "linkedin_url": (raw.get("linkedin") or "").strip(),
-            "location": "",
-            "source": "hunter",
-        }
+            results = []
+            for item in emails_data:
+                email = (item.get("value") or "").strip().lower()
+                confidence = int(item.get("confidence") or 0)
+                if not email or confidence < 30:
+                    continue
+
+                first_name = (item.get("first_name") or "").strip()
+                last_name = (item.get("last_name") or "").strip()
+                position = (item.get("position") or "").strip()
+                verification = item.get("verification") or {}
+                status = (verification.get("status") or "").lower()
+
+                if not first_name:
+                    continue
+
+                results.append({
+                    "email": email,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "title": position,
+                    "confidence": confidence,
+                    "status": status,
+                    "is_deliverable": status == "valid" or (status == "accept_all" and confidence >= 50),
+                    "source": "hunter.io",
+                    "domain": domain,
+                })
+
+            logger.info("Hunter domain search for %s found %d people", domain, len(results))
+            return results[:limit]
+
+        except Exception as exc:
+            logger.warning("Hunter domain search failed for %s: %s", domain, exc)
+            return []
