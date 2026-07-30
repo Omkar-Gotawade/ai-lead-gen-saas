@@ -20,9 +20,7 @@ logger = logging.getLogger(__name__)
 
 # Pages most likely to have staff emails
 _CONTACT_PATHS = [
-    "", "/", "/contact", "/contact-us", "/about", "/about-us",
-    "/team", "/our-team", "/people", "/staff", "/leadership",
-    "/founders", "/management",
+    "", "/contact", "/about", "/team"
 ]
 
 # Only match emails whose domain looks like a real email domain (not image files)
@@ -205,13 +203,23 @@ class EmailPatternMiner:
     def _scrape_all_pages(self, domain: str) -> List[str]:
         """Scrape common pages and return unique personal email addresses."""
         found = set()
+        
+        import concurrent.futures
 
-        for path in _CONTACT_PATHS:
+        def fetch_path(path):
             url = f"https://{domain}{path}"
-            emails = self._scrape_page(url, domain)
-            found.update(emails)
-            if len(found) >= 20:
-                break
+            return self._scrape_page(url, domain)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            futures = [executor.submit(fetch_path, path) for path in _CONTACT_PATHS]
+            for future in concurrent.futures.as_completed(futures):
+                try:
+                    emails = future.result()
+                    found.update(emails)
+                except Exception:
+                    pass
+                if len(found) >= 20:
+                    break
 
         # Deduplicate, prefer personal over generic
         personal = [e for e in found if e.split("@")[0].lower() not in _GENERIC_LOCAL_PARTS]

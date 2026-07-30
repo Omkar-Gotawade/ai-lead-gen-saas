@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     APIFY_API_TOKEN: str = ""  # Optional: Apify token for LinkedIn/profile enrichment
     HUNTER_API_KEY: str = ""  # Optional: Hunter.io key for business email discovery
     ABSTRACT_API_KEY: str = ""  # Optional: Abstract email validation key
+    # SMTP verification probe from-address — MUST be on a dedicated verification
+    # domain/IP, never on your sending domain. Leave blank to disable SMTP probing.
+    SMTP_VERIFY_FROM_ADDRESS: str = ""  # e.g. "verify@yourdomain-verify.com"
     ENRICHMENT_API_KEY: str = ""  # For LinkedIn enrichment (Clearbit/Apollo/Snov)
     ENRICHMENT_PROVIDER: str = "clearbit"  # clearbit, apollo, or snov
     # Note: Company enrichment uses GEMINI_API_KEY (already configured above)

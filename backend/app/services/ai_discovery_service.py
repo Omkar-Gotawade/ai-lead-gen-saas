@@ -46,7 +46,13 @@ Generate a JSON object with this exact structure:
     "target_titles": ["list of 5-8 decision-maker job titles"],
     "target_company_sizes": ["SMB", "Mid-Market"],
     "value_proposition": "one sentence why they need this product",
-    "pain_points": ["3-5 specific pain points this product solves"]
+    "pain_points": ["3-5 specific pain points this product solves"],
+    "pain_keywords": [
+      "exact phrases or short sentences a prospect would use when actively",
+      "struggling with the problem this product solves — e.g. 'spreadsheet chaos',",
+      "'manual data entry', 'double booked', 'no visibility into pipeline'.",
+      "Include 5-8 phrases. Be specific, not generic."
+    ]
   }},
   "strategies": [
     {{
@@ -64,6 +70,7 @@ Rules:
 - Produce exactly 3 strategies if max_leads <= 30, else 4-5 strategies.
 - Each strategy must target a DIFFERENT segment or angle.
 - Keywords must be specific and searchable (not generic like 'business owner').
+- pain_keywords must be specific phrases (2-4 words each), not single generic words.
 - Return ONLY the JSON object."""
 
 

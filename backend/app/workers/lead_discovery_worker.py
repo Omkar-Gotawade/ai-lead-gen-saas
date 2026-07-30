@@ -1,9 +1,14 @@
 """Celery worker for Lead Discovery.
 
-Pipeline priority:
-  1. Apollo.io People Search   - if APOLLO_API_KEY is set (falls through if 403/0 results)
-  2. Snov.io Domain Search     - if SNOV_CLIENT_ID + SNOV_CLIENT_SECRET are set
-  3. SERP + website crawl      - legacy fallback (finds emails on company home pages)
+Pipeline (v2 — Prosario MVP):
+  1. CompanySearchService (DuckDuckGo) → find companies
+  2. JinaScraper            → read website text
+  3. CompanyEnrichmentService (Gemini) → enrich company
+  4. PainSignalMinerService  → score pain-keyword matches (intent_score)
+  5. TeamPageMinerService (Gemini) → extract people from team/about page
+  6. EmailPatternMiner       → mine/guess candidate emails
+  7. TieredEmailVerifierService (SMTP) → assign Tier 1/2/3/INVALID
+  8. SendGate                → Tier 1+2 → Lead row; Tier 3 → needs_review only
 
 Person data is stored as a JSON blob in DiscoveredDomain.company_description so the
 frontend can render rich person cards without a DB migration.
@@ -20,14 +25,18 @@ from ..database import SessionLocal
 from ..models.lead_discovery_job import LeadDiscoveryJob
 from ..models.discovered_domain import DiscoveredDomain
 from ..models.lead import Lead
-from ..services.serp_scraper import SerpScraper
 from ..services.domain_crawler import DomainCrawler
-from ..services.abstract_email_validator import AbstractEmailValidator
 from ..services.jina_scraper import JinaScraper
-from ..services.apify_linkedin_service import ApifyLinkedInService
+from ..services.serp_scraper import SerpScraper
 from ..services.company_enrichment import CompanyEnrichmentService
 from ..services.email_pattern_miner import EmailPatternMiner
-from ..services import smtp_validator as smtp_val
+# ── New pipeline services (v2) ──────────────────────────────────────────────
+from ..services.company_search_service import CompanySearchService
+from ..services.team_page_miner_service import TeamPageMinerService
+from ..services.tiered_email_verifier_service import (
+    verify_email_tiered, Tier, new_catch_all_cache,
+)
+from ..services.pain_signal_miner_service import score_pain_signal
 from ..config import settings
 
 logger = logging.getLogger(__name__)
@@ -93,10 +102,29 @@ def _deduplicate_and_filter_leads(people: list, max_results: int) -> list:
     return unique_leads[:max_results]
 
 def _person_to_lead(db, person, job):
-    """Persist a person dict as a Lead. Returns True if a new lead was created."""
+    """Persist a person dict as a Lead. Returns True if a new lead was created.
+
+    SendGate enforcement:
+      Tier.TIER_1_FOUND     → saved as Lead (outreach-ready)
+      Tier.TIER_2_VERIFIED  → saved as Lead (outreach-ready)
+      Tier.TIER_3_UNCERTAIN → rejected here; caller saves to DiscoveredDomain only
+      Tier.INVALID / blank  → rejected
+    """
     email = (person.get("email") or "").strip().lower()
     if not email:
         return False
+
+    # ── SendGate: hard block on Tier 3 and INVALID ──────────────────────────────
+    email_tier = person.get("email_confidence_tier", "")
+    if email_tier == Tier.TIER_3_UNCERTAIN:
+        logger.info(
+            "SendGate: rejecting Tier-3 email %s (needs_review, not saved to leads)", email
+        )
+        return False
+    if email_tier == Tier.INVALID:
+        logger.debug("SendGate: rejecting INVALID email %s", email)
+        return False
+
     if db.query(Lead).filter(Lead.email == email).first():
         logger.debug("Lead already exists for %s", email)
         return False
@@ -110,6 +138,7 @@ def _person_to_lead(db, person, job):
             if _normalize_company_name(ec) == normalized_company:
                 logger.debug("Lead already exists for company %s", company)
                 return False
+
     first = person.get("first_name") or email.split("@")[0].split(".")[0].capitalize()
     last = person.get("last_name") or ""
     enriched_data = {
@@ -121,6 +150,10 @@ def _person_to_lead(db, person, job):
         "company_summary": person.get("company_summary") or None,
         "key_insights": person.get("key_insights") or None,
         "pain_points": person.get("pain_points") or None,
+        # ── New v2 fields ──
+        "email_confidence_tier": person.get("email_confidence_tier") or None,
+        "intent_score": person.get("intent_score"),  # 0-100 from PainSignalMiner
+        "pain_matched_phrases": person.get("pain_matched_phrases") or None,
     }
 
     db.add(Lead(
@@ -228,38 +261,33 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
 
         serp_key = (getattr(settings, "SERP_API_KEY", "") or "").strip()
         jina_key = (getattr(settings, "JINA_API_KEY", "") or "").strip()
-        abstract_key = (getattr(settings, "ABSTRACT_API_KEY", "") or "").strip()
-        apify_token = (getattr(settings, "APIFY_API_TOKEN", "") or "").strip()
+
+        # Extract pain_keywords from the ICP stored on the job (may be None for
+        # jobs started before this deploy).
+        pain_keywords: list = []
+        if hasattr(job, "icp_json") and job.icp_json:
+            try:
+                raw_icp = job.icp_json if isinstance(job.icp_json, dict) else json.loads(job.icp_json)
+                pain_keywords = raw_icp.get("pain_keywords") or []
+            except Exception:
+                pass
 
         people = None
         pipeline = "serp_crawl"
 
-        # --- Pipeline 0: SERP -> Jina -> Gemini -> Apify -> EmailMiner -> SMTP ---
-        if serp_key and apify_token:
-            result = _serp_business_leads_pipeline(
-                job=job,
-                max_results=max(30, max_results * 3),
-                serp_api_key=serp_key,
-                jina_api_key=jina_key,
-                abstract_api_key=abstract_key,
-                apify_token=apify_token,
-                db=db,
-            )
-            if result:
-                people, pipeline = result, "serp_jina_apify_abstract"
-            else:
-                logger.warning("Business lead pipeline returned 0 leads -- falling through")
-
-        # --- Pipeline 5: SERP + crawl fallback ---
-        if people is None:
-            _serp_crawl_pipeline(job, max_results, db)
-            db.refresh(job)
-            job.status = "completed"
-            job.completed_at = datetime.utcnow()
-            db.commit()
-            logger.info("Job %s done via serp_crawl -- leads=%d", job_id, job.leads_created)
-            return {"job_id": job_id, "pipeline": "serp_crawl",
-                    "leads_created": job.leads_created, "status": "completed"}
+        # --- Pipeline v2: CompanySearch → Jina → Gemini → PainSignal → TeamPage → EmailMiner → TieredSMTP ---
+        result = _serp_business_leads_pipeline(
+            job=job,
+            max_results=max(30, max_results * 3),
+            jina_api_key=jina_key,
+            pain_keywords=pain_keywords,
+            db=db,
+        )
+        if result:
+            people, pipeline = result, "ddg_teampage_tiered_smtp"
+        else:
+            logger.warning("Business lead pipeline returned 0 leads -- falling through")
+            people, pipeline = [], "ddg_teampage_tiered_smtp"
 
         # --- People-based pipeline: store previews + create leads ---
         logger.info("Pipeline %r returned %d people", pipeline, len(people))
@@ -409,56 +437,70 @@ def _serp_crawl_pipeline(job, max_results, db):
 def _serp_business_leads_pipeline(
     job,
     max_results,
-    serp_api_key,
     jina_api_key,
-    abstract_api_key,
-    apify_token,
+    pain_keywords,
     db,
 ):
-    """Discover real person leads with validated work emails.
+    """Discover real person leads with tiered-verified work emails.
 
     Flow:
-    1) SERP finds company domains
-    2) Jina/DomainCrawler scrapes company website text
-    3) Gemini enriches company summary/insights
-    4) Apify enriches missing LinkedIn profile URLs & finds people
-    5) Abstract validates emails
+    1) CompanySearchService (DuckDuckGo) → find company domains
+    2) JinaScraper → read website text
+    3) CompanyEnrichmentService (Gemini) → enrich company insight
+    4) PainSignalMiner → score pain keyword matches (intent_score)
+    5) TeamPageMinerService (Gemini) → extract people from team/about page
+    6) EmailPatternMiner → mine on-site emails + generate pattern candidates
+    7) TieredEmailVerifier → assign Tier 1/2/3/INVALID
+    8) SendGate → Tier 3 → DiscoveredDomain only; Tier 1/2 → people list
     """
-    scraper = SerpScraper(serp_api_key=serp_api_key, apify_token=apify_token)
-    domains = scraper.search_companies(
+    # ── Step 1: Company discovery (DuckDuckGo) ────────────────────────────────
+    company_searcher = CompanySearchService()
+
+    # Build the set of domains already in the DB so DDG search excludes them.
+    existing_companies = [
+        c[0] for c in db.query(Lead.company)
+        .filter(Lead.org_id == job.org_id, Lead.company.isnot(None))
+        .all()
+    ]
+    existing_normalized = {_normalize_company_name(ec) for ec in existing_companies}
+    existing_domains_set = {
+        c[0] for c in db.query(Lead.enriched_data["company_domain"].astext)
+        .filter(Lead.org_id == job.org_id)
+        .all()
+        if c[0]
+    }
+
+    domain_rows = company_searcher.search(
         keywords=job.keywords,
-        location=job.location,
-        industry=job.industry,
+        existing_domains=existing_domains_set,
         max_results=100,
     )
-    if not domains:
+    if not domain_rows:
+        logger.warning("CompanySearchService returned 0 domains for keywords=%r", job.keywords)
         return []
 
-    # Filter out companies we already have leads for
-    existing_companies = [c[0] for c in db.query(Lead.company).filter(Lead.org_id == job.org_id, Lead.company.isnot(None)).all()]
-    existing_normalized = {_normalize_company_name(ec) for ec in existing_companies}
-    
-    filtered_domains = []
-    for d in domains:
-        norm_domain = _normalize_company_name(d.get("domain", ""))
+    # Secondary filter: drop names already in DB (company_search handles domain dedup,
+    # but company_name matching needs the normalized comparison we do here).
+    filtered_rows = []
+    for d in domain_rows:
         norm_name = _normalize_company_name(d.get("company_name", ""))
-        
-        # If the domain or company name matches one we already have, skip it
-        if (norm_domain and norm_domain in existing_normalized) or (norm_name and norm_name in existing_normalized):
+        norm_domain = _normalize_company_name(d.get("domain", ""))
+        if (norm_name and norm_name in existing_normalized) or \
+           (norm_domain and norm_domain in existing_normalized):
             logger.info("Skipping already-mined company: %s", d.get("domain"))
             continue
-            
-        filtered_domains.append(d)
+        filtered_rows.append(d)
 
-    domains = filtered_domains
-    if not domains:
-        logger.warning("All found domains were already in the DB.")
+    domain_rows = filtered_rows
+    if not domain_rows:
+        logger.warning("All found domains already exist in the DB. No new leads.")
         return []
 
+    # ── Initialise shared services ────────────────────────────────────────────────
     jina = JinaScraper(api_key=jina_api_key)
-    validator = AbstractEmailValidator(api_key=abstract_api_key) if abstract_api_key else None
-    apify = ApifyLinkedInService(api_token=apify_token) if apify_token else None
     email_miner = EmailPatternMiner(jina_key=jina_api_key)
+    team_miner = TeamPageMinerService()
+    catch_all_cache = new_catch_all_cache()  # shared across the whole run
 
     enrichment = None
     gemini_key = (getattr(settings, "GEMINI_API_KEY", "") or "").strip()
@@ -469,23 +511,32 @@ def _serp_business_leads_pipeline(
                 model=getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash"),
             )
         except Exception as exc:
-            logger.warning("Could not initialize CompanyEnrichmentService: %s", exc)
+            logger.warning("Could not initialise CompanyEnrichmentService: %s", exc)
 
     people = []
-    
-    for domain_row in domains:
-        if len(people) >= max_results:
-            break
+
+    import concurrent.futures
+    import threading
+
+    people = []
+    people_lock = threading.Lock()
+
+    def process_domain(domain_row):
+        with people_lock:
+            if len(people) >= max_results:
+                return
 
         domain = (domain_row.get("domain") or "").strip().lower()
         if not domain:
-            continue
+            return
 
+        # ── Step 2: Scrape website text ──────────────────────────────────────────
         scraped = jina.scrape_company(domain)
         company_name = scraped.get("company_name") or domain_row.get("company_name") or domain
         company_description = scraped.get("company_description") or ""
         raw_content = scraped.get("raw_content") or ""
 
+        # ── Step 3: AI company enrichment ───────────────────────────────────────
         enriched = {}
         if enrichment and raw_content:
             try:
@@ -498,34 +549,36 @@ def _serp_business_leads_pipeline(
             except Exception as exc:
                 logger.warning("Gemini enrichment failed for %s: %s", domain, exc)
 
-        if apify:
-            raw_people = apify.find_people_for_company(
-                company=company_name,
-                domain=domain,
-                job_title=getattr(job, "job_title", None),
-                location=job.location,
-                # Fetch plenty of raw Google results because the strict 
-                # current-employment validation filters out ~80% of them.
-                limit=30,
-            )
-        else:
-            raw_people = []
+        # ── Step 4: Pain signal scoring (reuses raw_content — no extra HTTP call) ─
+        pain_result = score_pain_signal(
+            site_text=raw_content or company_description,
+            pain_keywords=pain_keywords,
+        )
+        intent_score = pain_result.score
+        pain_matched = pain_result.matched_phrases
+        logger.info(
+            "PainSignal: domain=%s intent_score=%d matched=%r",
+            domain, intent_score, pain_matched,
+        )
 
-        # --- Mine real emails from company website (in-house, free) ---
+        # ── Step 5: Team page mining (replaces Apify LinkedIn scraping) ────────
+        raw_people = team_miner.find_people_for_company(
+            domain=domain,
+            company_name=company_name,
+            location=job.location or "",
+        )
+
+        # ── Step 6: Mine real emails from the company website ──────────────────
         mined = email_miner.mine(domain)
-        email_pattern = mined.get("pattern")          # e.g. "firstname.lastname"
+        email_pattern = mined.get("pattern")
         pattern_conf = mined.get("pattern_confidence", 0)
-        real_emails_found = mined.get("real_emails", [])
+        real_emails_found = set(mined.get("real_emails", []))
 
-        # Boost raw_people with anyone whose real email we already found on-site
-        found_names = set()
+        # Boost people list with anyone whose real email we scraped from the site.
         for real_email in real_emails_found:
             local = real_email.split("@")[0]
-            # Only add if it's a personal email (not generic)
             if local in _GENERIC_LOCAL_PARTS:
                 continue
-            # We can't reliably map email->name here, but we can surface as a lead directly
-            # Append a stub person with the real email; name will be inferred from local part
             parts = local.replace(".", " ").replace("_", " ").split()
             if len(parts) >= 2:
                 raw_people.append({
@@ -540,81 +593,63 @@ def _serp_business_leads_pipeline(
                     "linkedin_url": "",
                     "location": job.location or "",
                     "source": "website_crawl",
-                    "email_validation": {"is_deliverable": True, "quality_score": 1.0},
+                    "_was_found_on_site": True,  # flag for Tier 1 assignment
                 })
-                found_names.add(local)
 
+        # ── Step 7 + 8: Tiered email verification + SendGate ──────────────────
+        domain_people = []
         for person in raw_people:
             email = (person.get("email") or "").strip().lower()
+            was_found_on_site = bool(person.pop("_was_found_on_site", False))
 
-            # Step 1: Use discovered pattern + SMTP validation (in-house, 100% free)
+            # If no email yet, try to generate one from the discovered name pattern.
             if not email:
-                first_name = person.get("first_name") or ""
-                last_name = person.get("last_name") or ""
                 candidates = email_miner.generate_candidates(
-                    first_name=first_name,
-                    last_name=last_name,
+                    first_name=person.get("first_name") or "",
+                    last_name=person.get("last_name") or "",
                     domain=domain,
                     pattern=email_pattern,
                 )
                 for candidate in candidates:
-                    smtp_result = smtp_val.validate(candidate)
-                    code = smtp_result.get("smtp_code")
-                    deliverable = smtp_result.get("is_deliverable")
-
-                    if deliverable is True:
-                        # SMTP confirmed: mailbox exists
+                    tier_result = verify_email_tiered(
+                        email=candidate,
+                        was_directly_found_on_site=False,
+                        catch_all_cache=catch_all_cache,
+                    )
+                    if tier_result.tier in (Tier.TIER_1_FOUND, Tier.TIER_2_VERIFIED):
                         email = candidate
-                        person["email_validation"] = {
-                            "is_deliverable": True,
-                            "quality_score": 0.95,
-                            "source": "smtp_verify",
-                        }
-                        logger.info("SMTP confirmed: %s", email)
+                        person["email"] = email
+                        person["email_confidence_tier"] = tier_result.tier
                         break
-                    elif deliverable is None and smtp_result.get("catch_all"):
-                        # Catch-all server — accept pattern-based email if pattern confidence is high
-                        if pattern_conf >= 60 or (not email_pattern and candidates.index(candidate) == 0):
+                    elif tier_result.tier == Tier.TIER_3_UNCERTAIN:
+                        # Save first uncertain candidate; keep looping in case a
+                        # later pattern is verifiable.
+                        if not email:
                             email = candidate
-                            person["email_validation"] = {
-                                "is_deliverable": None,
-                                "quality_score": pattern_conf / 100.0,
-                                "source": "pattern_inference",
-                                "note": "catch-all server",
-                            }
-                            break
-                    # smtp_code 550/551 = definitely doesn't exist, try next candidate
+                            person["email"] = email
+                            person["email_confidence_tier"] = tier_result.tier
+                    # INVALID → try next candidate
 
-            # Step 2: Fall back to Abstract API validator if available
-            if not email and validator:
-                first_name = person.get("first_name") or ""
-                last_name = person.get("last_name") or ""
-                for candidate in _generate_candidate_emails(first_name, last_name, domain):
-                    verdict = validator.validate(candidate)
-                    if verdict.get("is_deliverable"):
-                        email = candidate
-                        person["email_validation"] = verdict
-                        break
+            else:
+                # We already have an email (site-found or previously resolved).
+                tier_result = verify_email_tiered(
+                    email=email,
+                    was_directly_found_on_site=was_found_on_site,
+                    catch_all_cache=catch_all_cache,
+                )
+                person["email_confidence_tier"] = tier_result.tier
 
-            if not _is_business_email(email):
+            final_email = (person.get("email") or "").strip().lower()
+            if not final_email or not _is_business_email(final_email):
                 continue
-            person["email"] = email
 
-            if validator and not person.get("email_validation"):
-                verdict = validator.validate(email)
-                if not verdict.get("is_deliverable"):
-                    continue
-                person["email_validation"] = verdict
+            tier = person.get("email_confidence_tier", "")
 
-            first_name = (person.get("first_name") or "").strip()
-            last_name = (person.get("last_name") or "").strip()
-            full_name = (first_name + " " + last_name).strip()
+            # SendGate pre-filter: INVALID never reaches the people list at all.
+            if tier == Tier.INVALID:
+                continue
 
-            if apify and not person.get("linkedin_url") and full_name:
-                profile_url = apify.find_linkedin_profile(full_name=full_name, company=company_name)
-                if profile_url:
-                    person["linkedin_url"] = profile_url
-
+            # Attach enrichment, pain signal, and company info
             person["company"] = company_name
             person["company_domain"] = domain
             person["industry"] = (
@@ -626,21 +661,44 @@ def _serp_business_leads_pipeline(
             person["company_summary"] = enriched.get("summary") or company_description
             person["key_insights"] = enriched.get("key_insights")
             person["pain_points"] = enriched.get("pain_points")
-            person["source"] = "serp+inhouse"
+            person["intent_score"] = intent_score
+            person["pain_matched_phrases"] = pain_matched if pain_matched else None
+            person["source"] = "ddg+teampage+tiered_smtp"
+            
+            domain_people.append(person)
 
-            # Dedup by email — never add the same email address twice
-            existing_emails = {p.get("email", "").lower() for p in people}
-            if email.lower() in existing_emails:
-                logger.debug("Skipping duplicate email: %s", email)
-                continue
+        # Merge safely into the global people list
+        with people_lock:
+            for person in domain_people:
+                if len(people) >= max_results:
+                    break
+                
+                final_email = person.get("email")
+                # Dedup by email within this run
+                existing_emails_in_run = {p.get("email", "").lower() for p in people}
+                if final_email in existing_emails_in_run:
+                    logger.debug("Skipping duplicate email in run: %s", final_email)
+                    continue
 
-            # Cap per-domain: at most 2 leads from the same company domain
-            # to ensure diversity across companies
-            domain_count = sum(1 for p in people if p.get("company_domain") == domain)
-            if domain_count >= 2:
-                logger.debug("Skipping %s: already have %d leads from %s", email, domain_count, domain)
-                continue
+                # Cap: max 2 leads per domain per campaign
+                domain_count = sum(1 for p in people if p.get("company_domain") == domain)
+                if domain_count >= 2:
+                    logger.debug(
+                        "Domain cap reached for %s (%d leads), skipping %s",
+                        domain, domain_count, final_email,
+                    )
+                    continue
 
-            people.append(person)
+                people.append(person)
+
+    # Run in parallel with ThreadPoolExecutor
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        futures = [executor.submit(process_domain, row) for row in domain_rows]
+        for future in concurrent.futures.as_completed(futures):
+            # Check length to exit early if we've found enough leads
+            with people_lock:
+                if len(people) >= max_results:
+                    break
 
     return people
+
