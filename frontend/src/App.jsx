@@ -20,7 +20,6 @@ const Deliverability   = lazy(() => import('./pages/Deliverability'))
 const DiscoverLeadsPage = lazy(() => import('./pages/DiscoverLeadsPage'))
 const Settings         = lazy(() => import('./pages/Settings'))
 const Pricing          = lazy(() => import('./pages/Pricing'))
-
 /* ─── Inline page-load fallback ────────────────────────────── */
 const PageFallback = () => (
   <div className="flex items-center justify-center h-full min-h-[400px]">

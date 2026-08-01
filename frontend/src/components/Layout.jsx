@@ -15,6 +15,7 @@ import {
   Zap,
   CreditCard,
   ChevronDown,
+  Inbox,
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */

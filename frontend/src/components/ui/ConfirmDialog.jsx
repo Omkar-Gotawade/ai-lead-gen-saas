@@ -53,7 +53,7 @@ export default function ConfirmDialog({
       role="presentation"
     >
       <div
-        className="absolute inset-0 bg-ink-900/50 backdrop-blur-sm modal-backdrop"
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm modal-backdrop"
         onClick={onCancel}
       />
 

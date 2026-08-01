@@ -136,6 +136,7 @@ def _person_to_lead(db, person, job):
         title=person.get("title") or None,
         company=person.get("company") or None,
         industry=person.get("industry") or job.industry or None,
+        phone=person.get("phone") or None,
         linkedin_url=person.get("linkedin_url") or None,
         source="lead_discovery",
         enriched_data={k: v for k, v in enriched_data.items() if v is not None},
@@ -162,6 +163,7 @@ def _store_person_as_domain_row(db, person, job_id):
         "industry":   person.get("industry", ""),
         "source":     person.get("source", ""),
         "company":    person.get("company", ""),
+        "phone":      person.get("phone", ""),
         "email_validation": person.get("email_validation") or {},
         "company_summary": person.get("company_summary", ""),
     }
@@ -440,16 +442,7 @@ def _serp_crawl_pipeline(job, max_results, db):
     db.commit()
 
     crawler = DomainCrawler()
-    enrichment_service = None
-    gemini_key = (getattr(settings, "GEMINI_API_KEY", "") or "").strip()
-    if gemini_key:
-        try:
-            enrichment_service = CompanyEnrichmentService(
-                api_key=gemini_key,
-                model=getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash"),
-            )
-        except Exception as e:
-            logger.warning("Could not init enrichment service: %s", e)
+
 
     leads_created = 0
     crawled = 0
@@ -469,15 +462,6 @@ def _serp_crawl_pipeline(job, max_results, db):
                 crawled += 1
 
                 enriched = {}
-                if enrichment_service and dd.raw_content:
-                    try:
-                        enriched = enrichment_service.enrich_company(
-                            company_name=dd.company_name,
-                            company_description=dd.company_description,
-                            raw_content=dd.raw_content, domain=dd.domain,
-                        )
-                    except Exception as e:
-                        logger.warning("Enrichment failed for %s: %s", dd.domain, e)
 
                 for email in result.get("emails", [])[:5]:
                     if not _is_business_email(email):
@@ -548,16 +532,7 @@ def _serp_business_leads_pipeline(
     validator = AbstractEmailValidator(api_key=abstract_api_key) if abstract_api_key else None
     apify = ApifyLinkedInService(api_token=apify_token) if apify_token else None
 
-    enrichment = None
-    gemini_key = (getattr(settings, "GEMINI_API_KEY", "") or "").strip()
-    if gemini_key:
-        try:
-            enrichment = CompanyEnrichmentService(
-                api_key=gemini_key,
-                model=getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash"),
-            )
-        except Exception as exc:
-            logger.warning("Could not initialize CompanyEnrichmentService: %s", exc)
+
 
     people = []
     per_domain_limit = max(2, min(8, (max_results // max(len(domains), 1)) + 1))
@@ -577,16 +552,6 @@ def _serp_business_leads_pipeline(
         raw_content = scraped.get("raw_content") or ""
 
         enriched = {}
-        if enrichment and raw_content:
-            try:
-                enriched = enrichment.enrich_company(
-                    company_name=company_name,
-                    company_description=company_description,
-                    raw_content=raw_content,
-                    domain=domain,
-                )
-            except Exception as exc:
-                logger.warning("Gemini enrichment failed for %s: %s", domain, exc)
 
         if hunter:
             raw_people = hunter.domain_search(domain=domain, company=company_name, limit=per_domain_limit * 2)
@@ -652,6 +617,7 @@ def _serp_business_leads_pipeline(
             person["key_insights"] = enriched.get("key_insights")
             person["pain_points"] = enriched.get("pain_points")
             person["source"] = "serp+hunter"
+            person["phone"] = domain_row.get("phone") or person.get("phone") or ""
             people.append(person)
 
     return people

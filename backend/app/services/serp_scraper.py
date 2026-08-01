@@ -43,21 +43,15 @@ class SerpScraper:
         industry: Optional[str] = None,
         max_results: int = 20
     ) -> List[dict]:
-        """Search for companies and return their domains.
-        
-        Args:
-            keywords: Search keywords (e.g., "AI software")
-            location: Optional location filter
-            industry: Optional industry filter
-            max_results: Maximum number of results to return
-            
-        Returns:
-            List of dicts with 'domain' and 'source_url' keys
-        """
+        """Search for companies and return their domains."""
+        # Try SerpAPI first
         if self.serp_api_key:
-            return self._search_with_serpapi(keywords, location, industry, max_results)
-        else:
-            return self._search_with_google_scraping(keywords, location, industry, max_results)
+            results = self._search_with_serpapi(keywords, location, industry, max_results)
+            if results:
+                return results
+                
+        # Fallback to Apify
+        return self._search_with_apify(keywords, location, industry, max_results)
     
     def _search_with_serpapi(
         self,
@@ -132,24 +126,19 @@ class SerpScraper:
                 
             except Exception as e:
                 logger.error(f"SerpAPI search failed at start={start}: {str(e)}")
-                # Fallback to scraping if we have no results yet
-                if not results:
-                    return self._search_with_google_scraping(keywords, location, industry, max_results)
+                # Fallback handled in caller
                 break
                 
         return results
     
-    def _search_with_google_scraping(
+    def _search_with_apify(
         self,
         keywords: str,
         location: Optional[str],
         industry: Optional[str],
         max_results: int
     ) -> List[dict]:
-        """Search by scraping Google search results directly.
-        
-        WARNING: This is fragile and may break if Google changes their HTML.
-        Consider using SerpAPI for production.
+        """Search using Apify google-search-scraper as a reliable fallback.
         
         Args:
             keywords: Search keywords
@@ -160,66 +149,53 @@ class SerpScraper:
         Returns:
             List of domain results
         """
+        from app.config import settings
+        apify_token = getattr(settings, "APIFY_API_TOKEN", "")
+        if not apify_token:
+            logger.warning("No APIFY_API_TOKEN found for fallback company search. Falling back to demo domains.")
+            return self._get_demo_domains(keywords, industry, max_results)
         # Build search query
         query = self._build_search_query(keywords, location, industry)
-        encoded_query = quote_plus(query)
+        
+        endpoint = (
+            f"https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items"
+            f"?token={apify_token}"
+        )
+        payload = {
+            "searchStringsArray": [query],
+            "maxCrawledPlacesPerSearch": min(100, max(20, max_results)),
+            "language": "en",
+        }
         
         results = []
-        
-        # Paginate to find enough valid domains (Google returns ~10 per page)
-        # We'll check up to 10 pages to avoid getting blocked while ensuring we get enough
-        for start in range(0, 100, 10):
-            search_url = f"https://www.google.com/search?q={encoded_query}&start={start}"
+        try:
+            logger.info(f"Falling back to Apify Maps Scraper for company search: {query}")
+            response = requests.post(endpoint, json=payload, timeout=90)
+            response.raise_for_status()
+            items = response.json() or []
             
-            try:
-                # Make request
-                headers = {"User-Agent": self.user_agent}
-                response = requests.get(search_url, headers=headers, timeout=15)
-                response.raise_for_status()
+            for item in items:
+                url = item.get("website", "")
+                domain = self._extract_domain(url)
                 
-                # Parse HTML
-                soup = BeautifulSoup(response.text, 'html.parser')
-                
-                added_this_page = 0
-                
-                # Find all search result divs (Google's structure changes frequently)
-                # This selector targets the main result links
-                for g in soup.find_all('div', class_='g'):
-                    # Find the link
-                    link_tag = g.find('a')
-                    if link_tag and link_tag.get('href'):
-                        url = link_tag['href']
-                        domain = self._extract_domain(url)
-                        
-                        if domain and not self._is_excluded_domain(domain):
-                            if not any(r['domain'] == domain for r in results):
-                                results.append({
-                                    "domain": domain,
-                                    "source_url": url
-                                })
-                                added_this_page += 1
-                                
-                                if len(results) >= max_results:
-                                    break
-                
-                logger.info(f"Google scraping page start={start} found {added_this_page} valid domains. Total: {len(results)}/{max_results}")
-                
-                if len(results) >= max_results:
-                    break
+                if domain and not self._is_excluded_domain(domain):
+                    if not any(r['domain'] == domain for r in results):
+                        results.append({
+                            "domain": domain,
+                            "source_url": url,
+                            "phone": item.get("phone", ""),
+                            "company_name": item.get("title", "")
+                        })
+                        if len(results) >= max_results:
+                            break
                     
-                if added_this_page == 0 and start > 0:
-                    # If we found no new valid domains on this page, we might have hit the end
-                    break
-                    
-                # Add delay to avoid rate limiting between pages
-                time.sleep(2)
-                
-            except Exception as e:
-                logger.error(f"Google scraping failed at start={start}: {str(e)}")
-                break
-                
+            logger.info(f"Apify Maps company search found {len(results)} valid domains.")
+            
+        except Exception as e:
+            logger.error(f"Apify Maps company search fallback failed: {str(e)}")
+            
         if not results:
-            logger.warning("Google scraping yielded 0 results. Fallback to demo domains.")
+            logger.warning("Apify scraping yielded 0 results. Fallback to demo domains.")
             return self._get_demo_domains(keywords, industry, max_results)
             
         return results

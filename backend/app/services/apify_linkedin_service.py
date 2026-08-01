@@ -119,11 +119,59 @@ class ApifyLinkedInService:
                     seen_urls.add(link)
 
                     if len(people) >= limit:
-                        return people
+                        break  # Break instead of return so we can enrich emails
         except Exception as exc:
             logger.warning("Apify company people lookup failed for %s: %s", company, exc)
 
+        # Step 2: Enrich with actual emails using the second actor
+        self._enrich_emails_with_harvestapi(people)
+
         return people
+
+    def _enrich_emails_with_harvestapi(self, people: List[Dict[str, str]]) -> None:
+        if not people or not self.api_token:
+            return
+        
+        urls = [p["linkedin_url"] for p in people if p.get("linkedin_url")]
+        if not urls:
+            return
+            
+        endpoint = (
+            f"https://api.apify.com/v2/acts/harvestapi~linkedin-profile-scraper/run-sync-get-dataset-items"
+            f"?token={self.api_token}"
+        )
+        payload = {
+            "startUrls": [{"url": url} for url in urls]
+        }
+        
+        try:
+            logger.info(f"Running harvestapi/linkedin-profile-scraper for {len(urls)} profiles...")
+            # Profile scraping can be slow, use longer timeout
+            response = requests.post(endpoint, json=payload, timeout=120)
+            response.raise_for_status()
+            items = response.json() or []
+            
+            # Map emails back to people
+            email_map = {}
+            for item in items:
+                # The actor might return the URL in various fields depending on its schema
+                url = item.get("url") or item.get("linkedinUrl") or ""
+                email = item.get("email") or ""
+                
+                if email and url:
+                    # Simple fuzzy match for URL
+                    for p_url in urls:
+                        if p_url.strip('/') in url.strip('/'):
+                            email_map[p_url] = email
+                            
+            for person in people:
+                link = person.get("linkedin_url")
+                if link and link in email_map:
+                    person["email"] = email_map[link]
+                    
+            logger.info(f"Successfully extracted {len(email_map)} emails from {len(urls)} profiles.")
+        except Exception as exc:
+            logger.warning("HarvestAPI email extraction failed: %s", exc)
 
     @staticmethod
     def _extract_name(title: str):

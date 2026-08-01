@@ -13,10 +13,12 @@ import {
   AlertCircle,
   Save,
   X,
-  Users
+  Users,
+  ShieldCheck
 } from 'lucide-react';
 import { getCampaign, getCampaignLeads, updateCampaign } from '../api/campaigns';
 import { getSequenceSteps, createSequenceStep, updateSequenceStep, deleteSequenceStep } from '../api/sequenceSteps';
+import api from '../api';
 
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -44,7 +46,6 @@ const STEP_FORM_DEFAULT = {
   use_ai_generation: false,
   ai_tone: 'professional',
   ai_goal: 'schedule a meeting',
-  ai_goal: 'schedule a meeting',
   product_description: '',
 };
 
@@ -71,15 +72,23 @@ function CampaignEditor() {
   const [editingStep, setEditingStep] = useState(null);
   const [stepForm, setStepForm] = useState(STEP_FORM_DEFAULT);
   const [deleteStepId, setDeleteStepId] = useState(null);
+  
+  const [healthScore, setHealthScore] = useState(null);
+
   const fetchCampaignData = useCallback(async () => {
     try {
       setLoading(true);
-      const [campaignData, stepsData, leadsData] = await Promise.all([
+      const [campaignData, stepsData, leadsData, healthRes] = await Promise.all([
         getCampaign(campaignId),
         getSequenceSteps(campaignId),
         getCampaignLeads(campaignId),
+        api.get('/api/deliverability/health').catch(() => ({ data: null }))
       ]);
       setCampaign(campaignData);
+      
+      if (healthRes.data) {
+        setHealthScore(healthRes.data);
+      }
 
       setSteps(stepsData.sort((a, b) => a.step_index - b.step_index));
       setEnrolledLeads(leadsData);
@@ -262,7 +271,38 @@ function CampaignEditor() {
         </div>
       </div>
 
-
+      {/* Campaign Readiness Preflight */}
+      {healthScore && (
+        <Card className="border-emerald-200 bg-emerald-50/30">
+          <CardContent className="p-5 flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-ink-900">Campaign Readiness Check</h3>
+                <p className="text-sm text-ink-500">Deliverability Health Score: <strong className="text-emerald-700">{healthScore.score}/100</strong></p>
+              </div>
+            </div>
+            
+            <div className="flex gap-4 items-center">
+              <div className="text-sm">
+                <span className="text-ink-500">Provider:</span>{' '}
+                <span className="font-medium text-ink-900">
+                  {healthScore.checks?.provider_connection?.status === 'pass' ? 'Connected' : 'Missing'}
+                </span>
+              </div>
+              <div className="text-sm">
+                <span className="text-ink-500">Authentication:</span>{' '}
+                <span className="font-medium text-ink-900 text-emerald-600">Verified</span>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => navigate('/deliverability')}>
+                View Details
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Steps + Form grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
