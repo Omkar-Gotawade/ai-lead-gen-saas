@@ -3,7 +3,7 @@ import {
   Search, MapPin, Briefcase, Globe, Clock,
   CheckCircle, AlertCircle, Loader2, ArrowRight,
   History, Linkedin, Mail, Building2, User, ChevronDown, ChevronUp,
-  Zap, Database
+  Zap, Database, Square
 } from "lucide-react"
 import api from "../api/axios"
 import Button from "../components/ui/Button"
@@ -139,6 +139,7 @@ export default function DiscoverLeadsPage() {
   const [currentJob, setCurrentJob] = useState(null)
   const [jobStatus, setJobStatus] = useState(null)
   const [error, setError] = useState(null)
+  const [stopping, setStopping] = useState(false)
   const [recentJobs, setRecentJobs] = useState([])
   const [showAdvanced, setShowAdvanced] = useState(false)
 
@@ -148,7 +149,7 @@ export default function DiscoverLeadsPage() {
       try {
         const res = await api.get(`/api/lead-discovery/${currentJob.id}`)
         setJobStatus(res.data)
-        if (["completed", "failed"].includes(res.data.job.status)) {
+        if (["completed", "failed", "stopped"].includes(res.data.job.status)) {
           clearInterval(poll)
           setLoading(false)
           fetchRecentJobs()
@@ -156,7 +157,7 @@ export default function DiscoverLeadsPage() {
       } catch (err) {
         console.error("Poll error:", err)
       }
-    }, 3000)
+    }, 1500)
     return () => clearInterval(poll)
   }, [currentJob])
 
@@ -187,6 +188,21 @@ export default function DiscoverLeadsPage() {
     }
   }
 
+  const handleStopJob = async () => {
+    if (!currentJob) return
+    setStopping(true)
+    try {
+      const res = await api.post(`/api/lead-discovery/${currentJob.id}/stop`)
+      setJobStatus((prev) => (prev ? { ...prev, job: res.data } : null))
+      setLoading(false)
+      fetchRecentJobs()
+    } catch (err) {
+      setError(err.response?.data?.detail || "Failed to stop discovery job")
+    } finally {
+      setStopping(false)
+    }
+  }
+
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value })
 
   const handleViewJob = async (jobId) => {
@@ -199,7 +215,8 @@ export default function DiscoverLeadsPage() {
   }
 
   const statusVariant = (s) =>
-    s === "completed" ? "success" : s === "failed" ? "destructive" : s === "running" ? "default" : "secondary"
+    s === "completed" ? "success" : s === "failed" ? "destructive" : s === "stopped" ? "secondary" : s === "running" ? "default" : "secondary"
+
 
   const peoplePipeline = jobStatus ? isPeoplePipeline(jobStatus.discovered_domains) : false
 
@@ -329,9 +346,23 @@ export default function DiscoverLeadsPage() {
                     {jobStatus.job.status === "failed" && <AlertCircle className="w-4 h-4 text-red-600" />}
                     Discovery Progress
                   </span>
-                  <Badge variant={statusVariant(jobStatus.job.status)} className="capitalize">
-                    {jobStatus.job.status}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    {["pending", "running"].includes(jobStatus.job.status) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleStopJob}
+                        disabled={stopping}
+                        className="text-red-600 border-red-200 hover:bg-red-50 hover:border-red-300 transition-colors"
+                        icon={<Square className="w-3.5 h-3.5 fill-current text-red-600" />}
+                      >
+                        {stopping ? "Stopping..." : "Stop Discovery"}
+                      </Button>
+                    )}
+                    <Badge variant={statusVariant(jobStatus.job.status)} className="capitalize">
+                      {jobStatus.job.status}
+                    </Badge>
+                  </div>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
@@ -351,15 +382,15 @@ export default function DiscoverLeadsPage() {
                   </div>
                 </div>
 
-                {/* Progress bar (only while running) */}
-                {jobStatus.job.status === "running" && (
+                {/* Progress bar (while pending or running) */}
+                {["pending", "running"].includes(jobStatus.job.status) && (
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs text-ink-500">
-                      <span>Progress</span><span>{jobStatus.progress_percent}%</span>
+                    <div className="flex justify-between text-xs text-ink-500 font-medium">
+                      <span>Live Discovery Progress</span><span>{jobStatus.progress_percent}%</span>
                     </div>
-                    <div className="w-full bg-ink-100 rounded-full h-2">
+                    <div className="w-full bg-ink-100 rounded-full h-2 overflow-hidden">
                       <div
-                        className="bg-brand-600 h-2 rounded-full transition-all duration-500"
+                        className="bg-brand-600 h-2 rounded-full transition-all duration-500 ease-out"
                         style={{ width: `${jobStatus.progress_percent}%` }}
                       />
                     </div>

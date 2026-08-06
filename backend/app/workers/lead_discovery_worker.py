@@ -208,6 +208,11 @@ def _generate_candidate_emails(first_name: str, last_name: str, domain: str):
     return candidates
 
 
+def _is_job_stopped(db: Session, job_id: str) -> bool:
+    j = db.query(LeadDiscoveryJob).filter(LeadDiscoveryJob.id == uuid.UUID(job_id)).first()
+    return bool(j and j.status == "stopped")
+
+
 # ---------------------------------------------------------------------------
 # Main Celery task
 # ---------------------------------------------------------------------------
@@ -223,6 +228,10 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         if not job:
             logger.error("Job %s not found", job_id)
             return {"error": "Job not found"}
+
+        if job.status == "stopped":
+            logger.info("Job %s was stopped before start", job_id)
+            return {"job_id": job_id, "status": "stopped"}
 
         job.status = "running"
         job.started_at = datetime.utcnow()
@@ -243,6 +252,11 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         people = None
         pipeline = "serp_crawl"
 
+        # Check if job stopped
+        if _is_job_stopped(db, job_id):
+            logger.info("Job %s was stopped by user", job_id)
+            return {"job_id": job_id, "status": "stopped"}
+
         # --- Pipeline 0: SERP -> ZenRows -> Gemini -> (Hunter or Apify) -> Abstract ---
         if serp_key and (hunter_key or apify_token):
             result = _serp_business_leads_pipeline(
@@ -260,7 +274,7 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
                 logger.warning("Business lead pipeline returned 0 leads -- falling through")
 
         # --- Pipeline 1: People Data Labs ---
-        if pdl_key:
+        if people is None and pdl_key and not _is_job_stopped(db, job_id):
             result = _pdl_pipeline(job, pdl_key, max(30, max_results * 3))
             if result:
                 people, pipeline = result, "pdl"
@@ -268,7 +282,7 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
                 logger.warning("PDL returned 0 results -- falling through")
 
         # --- Pipeline 2: Icypeas (Gmail OK, 5k free/mo) ---
-        if people is None and icypeas_key:
+        if people is None and icypeas_key and not _is_job_stopped(db, job_id):
             result = _icypeas_pipeline(job, icypeas_key, max(30, max_results * 3))
             if result:
                 people, pipeline = result, "icypeas"
@@ -276,7 +290,7 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
                 logger.warning("Icypeas returned 0 results -- falling through")
 
         # --- Pipeline 3: Apollo.io (paid API plan) ---
-        if people is None and apollo_key:
+        if people is None and apollo_key and not _is_job_stopped(db, job_id):
             result = _apollo_pipeline(job, apollo_key, max(30, max_results * 3))
             if result:
                 people, pipeline = result, "apollo"
@@ -284,15 +298,21 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
                 logger.warning("Apollo returned 0 results -- falling through to next pipeline")
 
         # --- Pipeline 4: Snov.io ---
-        if people is None and snov_id and snov_secret:
+        if people is None and snov_id and snov_secret and not _is_job_stopped(db, job_id):
             result = _snov_pipeline(job, snov_id, snov_secret, max(30, max_results * 3))
             if result:
                 people, pipeline = result, "snov"
+
+        if _is_job_stopped(db, job_id):
+            logger.info("Job %s was stopped by user during pipeline execution", job_id)
+            return {"job_id": job_id, "status": "stopped"}
 
         # --- Pipeline 5: SERP + crawl fallback ---
         if people is None:
             _serp_crawl_pipeline(job, max_results, db)
             db.refresh(job)
+            if _is_job_stopped(db, job_id):
+                return {"job_id": job_id, "status": "stopped"}
             job.status = "completed"
             job.completed_at = datetime.utcnow()
             db.commit()
@@ -306,15 +326,28 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         people = _deduplicate_and_filter_leads(people, max_results)
         logger.info("After deduplication: %d unique companies", len(people))
         
+        if _is_job_stopped(db, job_id):
+            return {"job_id": job_id, "status": "stopped"}
+
         job.domains_found = len(people)
+        job.domains_crawled = 0
+        job.leads_created = 0
         db.commit()
 
         leads_created = 0
-        for person in people:
+        for idx, person in enumerate(people):
+            if _is_job_stopped(db, job_id):
+                logger.info("Job %s stopped during lead saving", job_id)
+                return {"job_id": job_id, "status": "stopped"}
             _store_person_as_domain_row(db, person, job.id)
             if _person_to_lead(db, person, job):
                 leads_created += 1
-        db.commit()
+            job.domains_crawled = idx + 1
+            job.leads_created = leads_created
+            db.commit()
+
+        if _is_job_stopped(db, job_id):
+            return {"job_id": job_id, "status": "stopped"}
 
         job.domains_crawled = len(people)
         job.leads_created = leads_created
@@ -325,6 +358,7 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         logger.info("Job %s done via %s -- people=%d leads=%d", job_id, pipeline, len(people), leads_created)
         return {"job_id": job_id, "pipeline": pipeline,
                 "people_found": len(people), "leads_created": leads_created, "status": "completed"}
+
 
     except Exception as exc:
         logger.error("Job %s failed: %s", job_id, exc)

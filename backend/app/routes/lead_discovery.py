@@ -102,8 +102,12 @@ async def get_lead_discovery_status(
     ).order_by(DiscoveredDomain.created_at.desc()).limit(100).all()
 
     progress_percent = 0
-    if job.domains_found > 0:
+    if job.status == "completed":
+        progress_percent = 100
+    elif job.domains_found > 0:
         progress_percent = min(100, int((job.domains_crawled / job.domains_found) * 100))
+    else:
+        progress_percent = 0
 
     return LeadDiscoveryStatusResponse(
         job=LeadDiscoveryJobResponse.from_orm(job),
@@ -150,3 +154,32 @@ async def delete_discovery_job(
     db.delete(job)
     db.commit()
     logger.info("Deleted lead discovery job %s", job_id)
+
+
+@router.post("/{job_id}/stop", response_model=LeadDiscoveryJobResponse)
+@router.post("/{job_id}/cancel", response_model=LeadDiscoveryJobResponse)
+async def stop_discovery_job(
+    job_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Stop a running or pending lead discovery job."""
+    job = db.query(LeadDiscoveryJob).filter(
+        LeadDiscoveryJob.id == job_id,
+        LeadDiscoveryJob.user_id == current_user.id,
+    ).first()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Discovery job {job_id} not found"
+        )
+
+    if job.status not in ["completed", "failed"]:
+        job.status = "stopped"
+        job.completed_at = datetime.utcnow()
+        db.commit()
+        db.refresh(job)
+        logger.info("Stopped lead discovery job %s", job_id)
+
+    return job
+
