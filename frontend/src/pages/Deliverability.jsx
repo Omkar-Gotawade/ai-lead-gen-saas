@@ -15,6 +15,7 @@ import Button from '../components/ui/Button';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '../components/ui/Card';
 import { SkeletonCard, SkeletonMetricCard } from '../components/ui/Skeleton';
 import Badge from '../components/ui/Badge';
+import { AnimatedList, AnimatedCounter, FadeInWhenVisible } from '../components/animations';
 import { useToast } from '../context/ToastContext';
 
 /* ─── SVG Arc Gauge ──────────────────────────────────────────── */
@@ -245,6 +246,7 @@ export default function Deliverability() {
         </Card>
 
         {/* ── Checks + Recommendations ── */}
+        <FadeInWhenVisible delay={0.1}>
         <div className="lg:col-span-2 space-y-6">
           {/* System Checks */}
           <Card>
@@ -299,7 +301,7 @@ export default function Deliverability() {
                   </div>
                 ))}
               </div>
-            </CardContent>
+              </CardContent>
           </Card>
 
           {/* Recommendations + Advisory */}
@@ -366,7 +368,8 @@ export default function Deliverability() {
               </CardContent>
             </Card>
           </div>
-        </div>
+          </div>
+        </FadeInWhenVisible>
       </div>
     </div>
   );

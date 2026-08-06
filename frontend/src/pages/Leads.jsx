@@ -28,6 +28,7 @@ import Button from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import { Alert, AlertDescription } from '../components/ui/Alert';
+import { AnimatedList, AnimatedCounter } from '../components/animations';
 
 const Leads = () => {
   const toast = useToast();
@@ -265,121 +266,121 @@ const Leads = () => {
                   <th className="text-right pr-5">Actions</th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredLeads.length === 0 ? (
-                  <tr>
-                    <td colSpan="7" className="py-16 text-center text-ink-400">
-                      <div className="flex flex-col items-center gap-3">
-                        <Users className="w-10 h-10 text-ink-200" />
-                        <div>
-                          <p className="font-medium text-ink-600">
-                            {searchQuery ? 'No matching leads' : 'No leads yet'}
-                          </p>
-                          <p className="text-sm mt-0.5">
-                            {searchQuery
-                              ? 'Try a different search term'
-                              : 'Add a lead manually or import a CSV'}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredLeads.map((lead) => (
-                    <tr key={lead.id}>
-                      <td className="w-10 px-4">
-                        <input
-                          type="checkbox"
-                          checked={selectedLeadIds.includes(lead.id)}
-                          onChange={() => handleSelectLead(lead.id)}
-                          className="w-3.5 h-3.5 rounded cursor-pointer"
-                          style={{ accentColor: '#f59e0b' }}
-                        />
-                      </td>
-                      <td>
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                            style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.2)' }}
-                          >
-                            {lead.full_name?.[0]?.toUpperCase() || '?'}
-                          </div>
-                          <span className="font-medium" style={{ color: '#e8eaf5' }}>{lead.full_name}</span>
-                        </div>
-                      </td>
-                      <td style={{ color: '#6b7290' }}>{lead.email}</td>
-                      <td style={{ color: '#8b8fa8' }}>{lead.company || <span style={{ color: '#252840' }}>—</span>}</td>
-                      <td style={{ color: '#6b7290', fontSize: '0.75rem' }}>{lead.title || <span style={{ color: '#252840' }}>—</span>}</td>
-                      <td>
-                        <Badge variant="default" size="xs" className="capitalize">
-                          {lead.source || 'Manual'}
-                        </Badge>
-                      </td>
-                      <td className="text-right pr-4">
-                        <div className="flex items-center justify-end gap-1">
-                          {lead.linkedin_url && (
-                            <a
-                              href={withProtocol(lead.linkedin_url)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="p-1.5 rounded-md transition-colors"
-                              style={{ color: '#343a52' }}
-                              onMouseEnter={e => { e.currentTarget.style.color = '#06b6d4'; e.currentTarget.style.background = 'rgba(6,182,212,0.08)'; }}
-                              onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
-                              title="View LinkedIn profile"
-                            >
-                              <Linkedin className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                          <button
-                            onClick={() => { setSelectedLead(lead); setShowComposer(true); }}
-                            className="p-1.5 rounded-md transition-colors"
-                            style={{ color: '#343a52' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = '#f59e0b'; e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
-                            title="Compose Email"
-                          >
-                            <Mail className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleEnrichLead(lead.id)}
-                            disabled={enrichingLeads.has(lead.id)}
-                            className={`p-1.5 rounded-md transition-colors ${
-                              enrichingLeads.has(lead.id) ? 'animate-pulse-soft' : ''
-                            }`}
-                            style={{ color: enrichingLeads.has(lead.id) ? '#f59e0b' : '#343a52' }}
-                            onMouseEnter={e => { if (!enrichingLeads.has(lead.id)) { e.currentTarget.style.color = '#f59e0b'; e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; }}}
-                            onMouseLeave={e => { if (!enrichingLeads.has(lead.id)) { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}}
-                            title="Enrich with AI"
-                          >
-                            <Sparkles className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => { setSelectedLead(lead); setShowEditModal(true); }}
-                            className="p-1.5 rounded-md transition-colors"
-                            style={{ color: '#343a52' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = '#c8cce0'; e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
-                            title="Edit"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => { setSelectedLead(lead); setShowDeleteModal(true); }}
-                            className="p-1.5 rounded-md transition-colors"
-                            style={{ color: '#343a52' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
+               {filteredLeads.length === 0 ? (
+                 <tr>
+                   <td colSpan="7" className="py-16 text-center text-ink-400">
+                     <div className="flex flex-col items-center gap-3">
+                       <Users className="w-10 h-10 text-ink-200" />
+                       <div>
+                         <p className="font-medium text-ink-600">
+                           {searchQuery ? 'No matching leads' : 'No leads yet'}
+                         </p>
+                         <p className="text-sm mt-0.5">
+                           {searchQuery
+                             ? 'Try a different search term'
+                             : 'Add a lead manually or import a CSV'}
+                         </p>
+                       </div>
+                     </div>
+                   </td>
+                 </tr>
+               ) : (
+                 <AnimatedList as="tbody">
+                   {filteredLeads.map((lead) => (
+                     <tr key={lead.id}>
+                       <td className="w-10 px-4">
+                         <input
+                           type="checkbox"
+                           checked={selectedLeadIds.includes(lead.id)}
+                           onChange={() => handleSelectLead(lead.id)}
+                           className="w-3.5 h-3.5 rounded cursor-pointer"
+                           style={{ accentColor: '#f59e0b' }}
+                         />
+                       </td>
+                       <td>
+                         <div className="flex items-center gap-2.5">
+                           <div
+                             className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                             style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.2)' }}
+                           >
+                             {lead.full_name?.[0]?.toUpperCase() || '?'}
+                           </div>
+                           <span className="font-medium" style={{ color: '#e8eaf5' }}>{lead.full_name}</span>
+                         </div>
+                       </td>
+                       <td style={{ color: '#6b7290' }}>{lead.email}</td>
+                       <td style={{ color: '#8b8fa8' }}>{lead.company || <span style={{ color: '#252840' }}>—</span>}</td>
+                       <td style={{ color: '#6b7290', fontSize: '0.75rem' }}>{lead.title || <span style={{ color: '#252840' }}>—</span>}</td>
+                       <td>
+                         <Badge variant="default" size="xs" className="capitalize">
+                           {lead.source || 'Manual'}
+                         </Badge>
+                       </td>
+                       <td className="text-right pr-4">
+                         <div className="flex items-center justify-end gap-1">
+                           {lead.linkedin_url && (
+                             <a
+                               href={withProtocol(lead.linkedin_url)}
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               className="p-1.5 rounded-md transition-colors"
+                               style={{ color: '#343a52' }}
+                               onMouseEnter={e => { e.currentTarget.style.color = '#06b6d4'; e.currentTarget.style.background = 'rgba(6,182,212,0.08)'; }}
+                               onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                               title="View LinkedIn profile"
+                             >
+                               <Linkedin className="w-3.5 h-3.5" />
+                             </a>
+                           )}
+                           <button
+                             onClick={() => { setSelectedLead(lead); setShowComposer(true); }}
+                             className="p-1.5 rounded-md transition-colors"
+                             style={{ color: '#343a52' }}
+                             onMouseEnter={e => { e.currentTarget.style.color = '#f59e0b'; e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; }}
+                             onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                             title="Compose Email"
+                           >
+                             <Mail className="w-3.5 h-3.5" />
+                           </button>
+                           <button
+                             onClick={() => handleEnrichLead(lead.id)}
+                             disabled={enrichingLeads.has(lead.id)}
+                             className={`p-1.5 rounded-md transition-colors ${
+                               enrichingLeads.has(lead.id) ? 'animate-pulse-soft' : ''
+                             }`}
+                             style={{ color: enrichingLeads.has(lead.id) ? '#f59e0b' : '#343a52' }}
+                             onMouseEnter={e => { if (!enrichingLeads.has(lead.id)) { e.currentTarget.style.color = '#f59e0b'; e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; }}}
+                             onMouseLeave={e => { if (!enrichingLeads.has(lead.id)) { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}}
+                             title="Enrich with AI"
+                           >
+                             <Sparkles className="w-3.5 h-3.5" />
+                           </button>
+                           <button
+                             onClick={() => { setSelectedLead(lead); setShowEditModal(true); }}
+                             className="p-1.5 rounded-md transition-colors"
+                             style={{ color: '#343a52' }}
+                             onMouseEnter={e => { e.currentTarget.style.color = '#c8cce0'; e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
+                             onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                             title="Edit"
+                           >
+                             <Edit2 className="w-3.5 h-3.5" />
+                           </button>
+                           <button
+                             onClick={() => { setSelectedLead(lead); setShowDeleteModal(true); }}
+                             className="p-1.5 rounded-md transition-colors"
+                             style={{ color: '#343a52' }}
+                             onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; }}
+                             onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                             title="Delete"
+                           >
+                             <Trash2 className="w-3.5 h-3.5" />
+                           </button>
+                         </div>
+                       </td>
+                     </tr>
+                ))}
+              </AnimatedList>
+            )}
             </table>
           </div>
         )}

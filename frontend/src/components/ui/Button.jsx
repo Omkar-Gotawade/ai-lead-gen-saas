@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 
 const Button = React.forwardRef(function Button({
   children,
@@ -43,7 +44,7 @@ const Button = React.forwardRef(function Button({
   };
 
   return (
-    <button
+    <motion.button whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }}
       ref={ref}
       type={type}
       onClick={onClick}
@@ -72,7 +73,7 @@ const Button = React.forwardRef(function Button({
           {iconEnd && <span className="shrink-0">{iconEnd}</span>}
         </>
       )}
-    </button>
+    </motion.button>
   );
 });
 

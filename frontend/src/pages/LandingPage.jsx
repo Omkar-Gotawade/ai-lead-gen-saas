@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { AuroraBackground, ShinyText, SpotlightCard, FadeInWhenVisible, TextAnimate } from '../components/animations'
 import {
   Zap, ArrowRight, CheckCircle, Mail, TrendingUp,
   Shield, Users, Bot, BarChart3, Star, ChevronRight,
@@ -174,6 +175,7 @@ export default function LandingPage() {
       </nav>
 
       {/* ── Hero ── */}
+      <AuroraBackground>
       <section style={{ position: 'relative', overflow: 'hidden', padding: '6rem 2rem 7rem', textAlign: 'center' }}>
         {/* Background orbs */}
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
@@ -201,15 +203,17 @@ export default function LandingPage() {
 
           <h1 style={{
             fontFamily: 'Syne, system-ui, sans-serif',
-            fontSize: 'clamp(2.5rem, 6vw, 4.75rem)',
-            fontWeight: 800, lineHeight: 1.06,
-            letterSpacing: '-0.04em', margin: '0 0 1.5rem',
-            color: '#f0f2ff',
-          }}>
-            The AI outreach engine<br />
-            <span style={{ background: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #06b6d4 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
-              that closes deals for you
-            </span>
+             fontSize: 'clamp(2.5rem, 6vw, 4.75rem)',
+             fontWeight: 800, lineHeight: 1.06,
+             letterSpacing: '-0.04em', margin: '0 0 1.5rem',
+             color: '#f0f2ff',
+           }}>
+            <TextAnimate delay={0.2}>The AI outreach engine</TextAnimate><br />
+            <ShinyText shimmerWidth={200} className="inline-block">
+              <span style={{ background: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #06b6d4 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
+                that closes deals for you
+              </span>
+            </ShinyText>
           </h1>
 
           <p style={{ fontSize: '1.1rem', color: '#4a5168', lineHeight: 1.7, margin: '0 auto 2.5rem', maxWidth: 560 }}>
@@ -275,8 +279,10 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      </AuroraBackground>
 
       {/* ── Stats bar ── */}
+      <FadeInWhenVisible delay={0.1}>
       <section style={{
         borderTop: '1px solid rgba(255,255,255,0.04)',
         borderBottom: '1px solid rgba(255,255,255,0.04)',
@@ -296,13 +302,17 @@ export default function LandingPage() {
           ))}
         </div>
       </section>
+      </FadeInWhenVisible>
 
       {/* ── Features ── */}
+      <FadeInWhenVisible delay={0.1}>
       <section id="features" style={{ padding: '6rem 2rem', maxWidth: 1100, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: '4rem' }}>
           <p style={{ fontSize: '0.72rem', fontWeight: 600, color: '#d97706', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '0.75rem' }}>Everything you need</p>
           <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.75rem, 4vw, 2.75rem)', fontWeight: 800, letterSpacing: '-0.03em', margin: '0 0 1rem', color: '#f0f2ff' }}>
-            Built to replace your entire<br />outreach stack
+            <ShinyText shimmerWidth={220} color="rgba(245,158,11,0.4)">
+              Built to replace your entire<br />outreach stack
+            </ShinyText>
           </h2>
           <p style={{ color: '#4a5168', maxWidth: 500, margin: '0 auto', lineHeight: 1.7 }}>
             One platform for lead discovery, AI email writing, campaign automation, and deliverability monitoring.
@@ -310,18 +320,11 @@ export default function LandingPage() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem' }}>
           {FEATURES.map(({ icon: Icon, color, bgColor, borderColor, title, desc }) => (
-            <div key={title} style={{
+            <SpotlightCard key={title} spotlightColor="rgba(245,158,11,0.15)" style={{
               background: 'rgba(255,255,255,0.02)',
-              border: '1px solid rgba(255,255,255,0.06)',
               borderRadius: 16, padding: '1.75rem',
-              transition: 'background 0.2s, border-color 0.2s, transform 0.2s',
               cursor: 'default',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-              onMouseEnter={e => { e.currentTarget.style.background = bgColor; e.currentTarget.style.borderColor = borderColor; e.currentTarget.style.transform = 'translateY(-3px)'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.02)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-            >
+            }} className="border-white/[0.06] transition-all duration-200">
               <div style={{
                 width: 44, height: 44, borderRadius: 12, marginBottom: '1.25rem',
                 background: bgColor, border: `1px solid ${borderColor}`,
@@ -331,10 +334,11 @@ export default function LandingPage() {
               </div>
               <h3 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1rem', fontWeight: 700, margin: '0 0 0.5rem', color: '#f0f2ff' }}>{title}</h3>
               <p style={{ fontSize: '0.875rem', color: '#4a5168', lineHeight: 1.7, margin: 0 }}>{desc}</p>
-            </div>
+            </SpotlightCard>
           ))}
         </div>
       </section>
+      </FadeInWhenVisible>
 
       {/* ── Testimonials ── */}
       <section style={{ padding: '6rem 2rem', background: 'rgba(255,255,255,0.01)', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
@@ -347,15 +351,10 @@ export default function LandingPage() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.25rem' }}>
             {TESTIMONIALS.map(({ name, role, avatar, quote, stars }) => (
-              <div key={name} style={{
+              <SpotlightCard key={name} spotlightColor="rgba(6,182,212,0.15)" style={{
                 background: 'rgba(255,255,255,0.025)',
-                border: '1px solid rgba(255,255,255,0.06)',
                 borderRadius: 16, padding: '1.75rem',
-                transition: 'border-color 0.2s',
-              }}
-                onMouseEnter={e => e.currentTarget.style.borderColor = 'rgba(245,158,11,0.2)'}
-                onMouseLeave={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)'}
-              >
+              }} className="border-white/[0.06]">
                 <div style={{ display: 'flex', gap: 2, marginBottom: '1rem' }}>
                   {Array(stars).fill(0).map((_, i) => <Star key={i} size={14} fill="#f59e0b" color="#f59e0b" />)}
                 </div>
@@ -367,14 +366,15 @@ export default function LandingPage() {
                     <p style={{ fontSize: '0.74rem', color: '#343a52', margin: 0 }}>{role}</p>
                   </div>
                 </div>
-              </div>
+              </SpotlightCard>
             ))}
           </div>
         </div>
-      </section>
+       </section>
 
-      {/* ── Pricing ── */}
-      <section id="pricing" style={{ padding: '6rem 2rem', maxWidth: 1100, margin: '0 auto' }}>
+       {/* ── Pricing ── */}
+       <FadeInWhenVisible delay={0.2}>
+       <section id="pricing" style={{ padding: '6rem 2rem', maxWidth: 1100, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: '3.5rem' }}>
           <p style={{ fontSize: '0.72rem', fontWeight: 600, color: '#d97706', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '0.75rem' }}>Simple pricing</p>
           <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.5rem, 3vw, 2.25rem)', fontWeight: 800, letterSpacing: '-0.03em', margin: '0 0 0.75rem', color: '#f0f2ff' }}>
@@ -435,8 +435,10 @@ export default function LandingPage() {
           ))}
         </div>
       </section>
+      </FadeInWhenVisible>
 
       {/* ── CTA Banner ── */}
+      <FadeInWhenVisible delay={0.1}>
       <section style={{ padding: '4rem 2rem', textAlign: 'center' }}>
         <div style={{
           maxWidth: 720, margin: '0 auto',
@@ -478,6 +480,7 @@ export default function LandingPage() {
           <p style={{ fontSize: '0.75rem', color: '#1e2130', marginTop: '1rem' }}>No credit card · 14-day trial · Cancel anytime</p>
         </div>
       </section>
+      </FadeInWhenVisible>
 
       {/* ── Footer ── */}
       <footer style={{ borderTop: '1px solid rgba(255,255,255,0.04)', padding: '2.5rem 2rem' }}>

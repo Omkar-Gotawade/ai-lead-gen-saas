@@ -11,6 +11,7 @@ import Input from "../components/ui/Input"
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../components/ui/Card"
 import Badge from "../components/ui/Badge"
 import { Alert, AlertDescription } from "../components/ui/Alert"
+import { AnimatedList, AnimatedCounter } from "../components/animations"
 
 //  Helper: decode discoveredDomain row into a person object 
 function parsePerson(domain) {
@@ -367,20 +368,20 @@ export default function DiscoverLeadsPage() {
               </CardHeader>
               <CardContent className="space-y-5">
                 {/* Stats */}
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <AnimatedList className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   <div className="p-3 bg-ink-50 rounded-lg">
                     <p className="text-xs text-ink-500 mb-1">{peoplePipeline ? "Unique Companies Found" : "Domains Found"}</p>
-                    <p className="font-semibold text-ink-900 text-lg">{jobStatus.job.domains_found}</p>
+                    <p className="font-semibold text-ink-900 text-lg"><AnimatedCounter value={jobStatus.job.domains_found} /></p>
                   </div>
                   <div className="p-3 bg-ink-50 rounded-lg">
                     <p className="text-xs text-ink-500 mb-1">{peoplePipeline ? "Processed" : "Crawled"}</p>
-                    <p className="font-semibold text-ink-900 text-lg">{jobStatus.job.domains_crawled}</p>
+                    <p className="font-semibold text-ink-900 text-lg"><AnimatedCounter value={jobStatus.job.domains_crawled} /></p>
                   </div>
                   <div className="p-3 bg-success/8 rounded-lg border border-success/20">
                     <p className="text-xs text-success mb-1">Leads Saved</p>
-                    <p className="font-semibold text-emerald-700 text-lg">{jobStatus.job.leads_created}</p>
+                    <p className="font-semibold text-emerald-700 text-lg"><AnimatedCounter value={jobStatus.job.leads_created} /></p>
                   </div>
-                </div>
+                </AnimatedList>
 
                 {/* Progress bar (while pending or running) */}
                 {["pending", "running"].includes(jobStatus.job.status) && (
@@ -412,11 +413,11 @@ export default function DiscoverLeadsPage() {
                       </h3>
                       <SourceBadge domains={jobStatus.discovered_domains} />
                     </div>
-                    <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
-                      {jobStatus.discovered_domains.map((d) => (
-                        <PersonCard key={d.id} domain={d} />
-                      ))}
-                    </div>
+                     <AnimatedList className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+                       {jobStatus.discovered_domains.map((d) => (
+                         <PersonCard key={d.id} domain={d} />
+                       ))}
+                     </AnimatedList>
                   </div>
                 )}
 
@@ -437,7 +438,7 @@ export default function DiscoverLeadsPage() {
                             <th className="px-4 py-2 font-medium">Emails</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-ink-50">
+                        <AnimatedList as="tbody" className="divide-y divide-ink-50">
                           {jobStatus.discovered_domains.map((d) => (
                             <tr key={d.id} className="bg-surface hover:bg-canvas transition-colors">
                               <td className="px-4 py-2 text-ink-900">{d.domain}</td>
@@ -452,7 +453,7 @@ export default function DiscoverLeadsPage() {
                               </td>
                             </tr>
                           ))}
-                        </tbody>
+                        </AnimatedList>
                       </table>
                     </div>
                   </div>

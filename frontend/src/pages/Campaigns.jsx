@@ -1,13 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
-  Plus,
-  Play,
-  Pause,
-  Trash2,
-  Calendar,
-  Mail,
-  ArrowRight,
+  Plus, Play, Pause, Trash2, Calendar, Mail, ArrowRight,
+  Sparkles, PenTool,
 } from 'lucide-react';
 
 import { useCampaigns } from '../hooks/useCampaigns';
@@ -21,7 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '../components/ui/Alert';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import AISequenceBuilder from '../components/AISequenceBuilder';
-import { Sparkles, PenTool } from 'lucide-react';
+import { AnimatedList } from '../components/animations';
 
 function Campaigns() {
   const navigate = useNavigate();
@@ -237,7 +232,7 @@ function Campaigns() {
                   <th className="text-right pr-5">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <AnimatedList as="tbody">
                 {campaigns.map((campaign) => (
                   <tr key={campaign.id}>
                     <td className="font-medium" style={{ color: '#e8eaf5' }}>{campaign.name}</td>
@@ -310,7 +305,7 @@ function Campaigns() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              </AnimatedList>
             </table>
           </div>
         )}

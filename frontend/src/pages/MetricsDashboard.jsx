@@ -29,6 +29,7 @@ import {
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import { SpotlightCard, AnimatedList, AnimatedCounter, FadeInWhenVisible } from '../components/animations';
 import { Alert, AlertDescription } from '../components/ui/Alert';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import Badge from '../components/ui/Badge';
@@ -191,6 +192,10 @@ export default function MetricsDashboard() {
         grid: { display: false },
         ticks: { font: { size: 11, family: 'DM Sans, sans-serif' }, color: '#343a52' },
       },
+     },
+    animation: {
+      duration: 1800,
+      easing: 'easeOutQuart',
     },
   };
 
@@ -291,7 +296,7 @@ export default function MetricsDashboard() {
 
       {/* KPI cards */}
       {overview && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <AnimatedList className="grid grid-cols-2 lg:grid-cols-4 gap-4" delayOffset={0.06}>
           <MetricCard title="Emails Sent"  value={overview.emails_sent}            icon={Mail}          accent="brand"   />
           <MetricCard title="Delivered"    value={overview.emails_delivered}        icon={CheckCircle}   accent="success"
             sub={`${((overview.emails_delivered / overview.emails_sent) * 100 || 0).toFixed(1)}% rate`} />
@@ -299,12 +304,13 @@ export default function MetricsDashboard() {
             sub={`${overview.reply_rate}% reply rate`} />
           <MetricCard title="Bounces"      value={overview.bounces}                 icon={AlertTriangle} accent="danger"
             sub={`${overview.bounce_rate}% bounce rate`} />
-        </div>
+        </AnimatedList>
       )}
 
       {/* Secondary stats */}
       {overview && (
-        <Card>
+        <FadeInWhenVisible delay={0.15}>
+          <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-ink-400" />
@@ -338,10 +344,12 @@ export default function MetricsDashboard() {
             </div>
           </CardContent>
         </Card>
+        </FadeInWhenVisible>
       )}
 
       {/* Timeline chart */}
       {timelineChartData && (
+        <FadeInWhenVisible delay={0.25}>
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -355,10 +363,12 @@ export default function MetricsDashboard() {
             </div>
           </CardContent>
         </Card>
+        </FadeInWhenVisible>
       )}
 
       {/* Period summary */}
       {timeline && (
+        <FadeInWhenVisible delay={0.3}>
         <div className="grid grid-cols-3 gap-4">
           {[
             { label: 'Total Sent',    value: timeline.total_sent },
@@ -367,10 +377,11 @@ export default function MetricsDashboard() {
           ].map(({ label, value }) => (
             <div key={label} className="stat-card">
               <p className="text-xs font-medium text-ink-400">{label}</p>
-              <p className="text-3xl font-bold text-ink-900 mt-2">{value?.toLocaleString() ?? 0}</p>
+              <p className="text-3xl font-bold text-ink-900 mt-2"><AnimatedCounter value={value || 0} /></p>
             </div>
           ))}
         </div>
+        </FadeInWhenVisible>
       )}
 
       {/* Replied leads */}
@@ -404,7 +415,7 @@ export default function MetricsDashboard() {
                       <th>Status</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <AnimatedList as="tbody">
                     {repliedLeads.map((lead) => (
                       <tr key={`${lead.lead_id}-${lead.reply_message_id || lead.replied_at}`}>
                         <td className="text-ink-900">
@@ -423,7 +434,7 @@ export default function MetricsDashboard() {
                         </td>
                       </tr>
                     ))}
-                  </tbody>
+                  </AnimatedList>
                 </table>
               </div>
             )}
@@ -444,8 +455,8 @@ function MetricCard({ title, value, sub, icon: Icon, accent = 'brand' }) {
   const c = accentMap[accent] || accentMap.brand;
 
   return (
-    <Card>
-      <CardContent>
+    <SpotlightCard spotlightColor="rgba(255,255,255,0.1)" className="h-full bg-surface border-ink-100">
+      <CardContent className="h-full">
         <div className="flex items-center justify-between mb-3">
           <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#343a52' }}>{title}</p>
           <div
@@ -459,7 +470,7 @@ function MetricCard({ title, value, sub, icon: Icon, accent = 'brand' }) {
           className="text-3xl stat-number"
           style={{ color: '#f0f2ff' }}
         >
-          {typeof value === 'number' ? value.toLocaleString() : '0'}
+          <AnimatedCounter value={value} />
         </p>
         {sub && (
           <span
@@ -468,7 +479,7 @@ function MetricCard({ title, value, sub, icon: Icon, accent = 'brand' }) {
           >{sub}</span>
         )}
       </CardContent>
-    </Card>
+    </SpotlightCard>
   );
 }
 
