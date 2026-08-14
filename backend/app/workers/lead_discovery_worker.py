@@ -35,6 +35,15 @@ from ..config import settings
 
 logger = logging.getLogger(__name__)
 
+
+def _is_cancelled(db, job_id) -> bool:
+    """Return True if the job has been marked 'cancelled' in the DB."""
+    from ..models.lead_discovery_job import LeadDiscoveryJob as _J
+    j = db.query(_J).filter(_J.id == job_id).first()
+    if j:
+        db.refresh(j)
+    return j is not None and j.status == "cancelled"
+
 _GENERIC_LOCAL_PARTS = frozenset({
     "info", "contact", "support", "admin", "hello", "team", "sales", "hr",
     "office", "billing", "noreply", "no-reply", "help", "service", "general",
@@ -247,6 +256,11 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
 
         # --- Pipeline 0: SERP -> ZenRows -> Gemini -> (Hunter or Apify) -> Abstract ---
         if serp_key and (hunter_key or apify_token):
+            if _is_cancelled(db, job.id):
+                logger.info("Job %s cancelled before pipeline start", job_id)
+                job.status = "cancelled"
+                db.commit()
+                return {"job_id": job_id, "status": "cancelled"}
             result = _serp_business_leads_pipeline(
                 job=job,
                 max_results=max(30, max_results * 3),
@@ -305,6 +319,13 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         # --- People-based pipeline: store previews + create leads ---
         logger.info("Pipeline %r returned %d people", pipeline, len(people))
         
+        if _is_cancelled(db, job.id):
+            logger.info("Job %s cancelled after pipeline fetch", job_id)
+            job.status = "cancelled"
+            job.completed_at = datetime.utcnow()
+            db.commit()
+            return {"job_id": job_id, "status": "cancelled"}
+
         people = _deduplicate_and_filter_leads(people, max_results)
         logger.info("After deduplication: %d unique companies", len(people))
         
@@ -509,13 +530,19 @@ def _serp_business_leads_pipeline(
 ):
     """Discover real person leads with validated work emails.
 
-    Flow:
-    1) SERP finds company domains
-    2) ZenRows/DomainCrawler scrapes company website text
-    3) Gemini enriches company summary/insights
-    4) Hunter finds person emails at domain
-    5) Abstract validates emails
-    6) Apify optionally enriches missing LinkedIn profile URLs
+    Flow (with Hunter key):
+      1) SERP → company domains
+      2) Hunter → verified person emails per domain
+      3) Abstract → email quality validation
+      4) Apify → LinkedIn URL enrichment for found people
+
+    Flow (without Hunter key — Apify + Abstract only):
+      1) SERP → company domains
+      2) DomainCrawler → scrape emails directly from company website
+      3) If no emails found on site → Apify Google Search → person names/titles
+      4) Generate email candidates (first.last@domain.com patterns)
+      5) Abstract API → validate each candidate; keep first deliverable one
+      6) Apify → LinkedIn URL enrichment for confirmed people
     """
     scraper = SerpScraper(serp_api_key=serp_api_key)
     domains = scraper.search_companies(
@@ -531,14 +558,15 @@ def _serp_business_leads_pipeline(
     zenrows = ZenRowsScraper(api_key=zenrows_api_key)
     validator = AbstractEmailValidator(api_key=abstract_api_key) if abstract_api_key else None
     apify = ApifyLinkedInService(api_token=apify_token) if apify_token else None
-
-
+    crawler = DomainCrawler()
 
     people = []
     per_domain_limit = max(2, min(8, (max_results // max(len(domains), 1)) + 1))
 
     for domain_row in domains:
-        unique_domains_found = len(set(p.get("company_domain") or p.get("company", "") for p in people))
+        unique_domains_found = len(set(
+            p.get("company_domain") or p.get("company", "") for p in people
+        ))
         if unique_domains_found >= max_results:
             break
 
@@ -546,62 +574,119 @@ def _serp_business_leads_pipeline(
         if not domain:
             continue
 
-        scraped = zenrows.scrape_company(domain)
-        company_name = scraped.get("company_name") or domain_row.get("company_name") or domain
-        company_description = scraped.get("company_description") or ""
-        raw_content = scraped.get("raw_content") or ""
-
+        company_name = domain_row.get("company_name") or domain
+        company_description = ""
         enriched = {}
 
+        # ── Path A: Hunter.io (has verified emails in its database) ──────────
         if hunter:
-            raw_people = hunter.domain_search(domain=domain, company=company_name, limit=per_domain_limit * 2)
-        elif apify:
-            raw_people = apify.find_people_for_company(
-                company=company_name,
-                domain=domain,
-                job_title=getattr(job, "job_title", None),
-                location=job.location,
-                limit=per_domain_limit * 2,
+            raw_people = hunter.domain_search(
+                domain=domain, company=company_name, limit=per_domain_limit * 2
             )
-        else:
-            raw_people = []
+            source_tag = "serp+hunter"
 
+        else:
+            # ── Path B: No Hunter — try website crawl first, then Apify ──────
+            source_tag = "serp+crawl+abstract"
+
+            # Step B1: Scrape company website for any emails listed on-site.
+            try:
+                crawl_result = crawler.crawl_domain(domain)
+                site_emails = [
+                    e for e in crawl_result.get("emails", [])
+                    if _is_business_email(e)
+                ]
+                company_name = crawl_result.get("company_name") or company_name
+                company_description = crawl_result.get("company_description") or ""
+            except Exception as crawl_exc:
+                logger.debug("Crawl failed for %s: %s", domain, crawl_exc)
+                site_emails = []
+
+            # Step B2: Convert site emails → person dicts (best effort name parse).
+            raw_people_from_site = []
+            for email in site_emails[:per_domain_limit * 2]:
+                local = email.split("@")[0]
+                parts = local.replace(".", " ").replace("_", " ").split()
+                if len(parts) < 2:
+                    continue  # skip generics like 'hello@'
+                raw_people_from_site.append({
+                    "first_name": parts[0].capitalize(),
+                    "last_name": parts[-1].capitalize(),
+                    "email": email,
+                    "title": "",
+                    "seniority": "",
+                    "company": company_name,
+                    "company_domain": domain,
+                    "industry": "",
+                    "linkedin_url": "",
+                    "location": job.location or "",
+                    "source": "site_crawl",
+                })
+
+            # Step B3: If website had no personal emails, use Apify to find
+            # people by name, then generate + validate email patterns.
+            apify_people = []
+            if not raw_people_from_site and apify:
+                found = apify.find_people_for_company(
+                    company=company_name,
+                    domain=domain,
+                    job_title=getattr(job, "job_title", None),
+                    location=job.location,
+                    limit=per_domain_limit * 2,
+                )
+                for person in found:
+                    first_name = (person.get("first_name") or "").strip()
+                    last_name = (person.get("last_name") or "").strip()
+                    if not first_name:
+                        continue
+                    resolved_email = ""
+                    for candidate in _generate_candidate_emails(first_name, last_name, domain):
+                        if validator:
+                            verdict = validator.validate(candidate)
+                            if verdict.get("is_deliverable"):
+                                resolved_email = candidate
+                                person["email_validation"] = verdict
+                                logger.info(
+                                    "Abstract validated %s for %s %s @ %s",
+                                    candidate, first_name, last_name, domain
+                                )
+                                break
+                        else:
+                            # No validator — accept first candidate pattern
+                            resolved_email = candidate
+                            break
+                    if resolved_email:
+                        person["email"] = resolved_email
+                        apify_people.append(person)
+                source_tag = "serp+apify+abstract"
+
+            raw_people = raw_people_from_site or apify_people
+
+        # ── Common: process raw_people → validated lead dicts ──────────────
         for person in raw_people:
             email = (person.get("email") or "").strip().lower()
 
-            # If Apify provided no direct email, generate candidates and validate.
-            if not email and apify:
-                first_name = person.get("first_name") or ""
-                last_name = person.get("last_name") or ""
-                for candidate in _generate_candidate_emails(first_name, last_name, domain):
-                    if validator:
-                        verdict = validator.validate(candidate)
-                        if verdict.get("is_deliverable"):
-                            email = candidate
-                            person["email_validation"] = verdict
-                            break
-                    else:
-                        # Without validator, prefer safer pattern only.
-                        email = candidate
-                        break
-
             if not _is_business_email(email):
                 continue
+
+            # Validate with Abstract if not already done
+            if validator and not person.get("email_validation"):
+                verdict = validator.validate(email)
+                if not verdict.get("is_deliverable"):
+                    logger.debug("Abstract rejected %s", email)
+                    continue
+                person["email_validation"] = verdict
+
             person["email"] = email
 
-            if validator:
-                if not person.get("email_validation"):
-                    verdict = validator.validate(email)
-                    if not verdict.get("is_deliverable"):
-                        continue
-                    person["email_validation"] = verdict
-
+            # Enrich LinkedIn URL via Apify if missing (only for Hunter path)
             first_name = (person.get("first_name") or "").strip()
             last_name = (person.get("last_name") or "").strip()
             full_name = (first_name + " " + last_name).strip()
-
-            if apify and not person.get("linkedin_url") and full_name:
-                profile_url = apify.find_linkedin_profile(full_name=full_name, company=company_name)
+            if apify and not person.get("linkedin_url") and full_name and hunter:
+                profile_url = apify.find_linkedin_profile(
+                    full_name=full_name, company=company_name
+                )
                 if profile_url:
                     person["linkedin_url"] = profile_url
 
@@ -616,7 +701,7 @@ def _serp_business_leads_pipeline(
             person["company_summary"] = enriched.get("summary") or company_description
             person["key_insights"] = enriched.get("key_insights")
             person["pain_points"] = enriched.get("pain_points")
-            person["source"] = "serp+hunter"
+            person["source"] = source_tag
             person["phone"] = domain_row.get("phone") or person.get("phone") or ""
             people.append(person)
 

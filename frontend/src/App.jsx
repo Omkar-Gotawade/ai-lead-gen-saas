@@ -1,7 +1,8 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
-import { AuthProvider } from './context/AuthContext'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
+import { ThemeProvider } from './context/ThemeContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import ErrorBoundary from './components/ErrorBoundary'
 import LoadingSpinner from './components/ui/LoadingSpinner'
@@ -11,6 +12,7 @@ import Layout from './components/Layout'
 const Login            = lazy(() => import('./pages/Login'))
 const Signup           = lazy(() => import('./pages/Signup'))
 const LandingPage      = lazy(() => import('./pages/LandingPage'))
+const Dashboard        = lazy(() => import('./pages/Dashboard'))
 const Leads            = lazy(() => import('./pages/Leads'))
 const Campaigns        = lazy(() => import('./pages/Campaigns'))
 const CampaignEditor   = lazy(() => import('./pages/CampaignEditor'))
@@ -19,7 +21,9 @@ const WebhooksDebug    = lazy(() => import('./pages/WebhooksDebug'))
 const Deliverability   = lazy(() => import('./pages/Deliverability'))
 const DiscoverLeadsPage = lazy(() => import('./pages/DiscoverLeadsPage'))
 const Settings         = lazy(() => import('./pages/Settings'))
+const Mailboxes        = lazy(() => import('./pages/Mailboxes'))
 const Pricing          = lazy(() => import('./pages/Pricing'))
+
 /* ─── Inline page-load fallback ────────────────────────────── */
 const PageFallback = () => (
   <div className="flex items-center justify-center h-full min-h-[400px]">
@@ -27,45 +31,57 @@ const PageFallback = () => (
   </div>
 )
 
+// Redirect authenticated users away from public routes
+const AuthRoute = ({ children }) => {
+  const { user, loading } = useAuth()
+  if (loading) return <PageFallback />
+  if (user) return <Navigate to="/dashboard" replace />
+  return children
+}
+
 function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <ToastProvider>
-          <Router>
-            <Suspense fallback={<PageFallback />}>
-              <Routes>
-                <Route path="/"       element={<LandingPage />} />
-                <Route path="/login"  element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
+      <ThemeProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <Router>
+              <Suspense fallback={<PageFallback />}>
+                <Routes>
+                  <Route path="/"       element={<AuthRoute><LandingPage /></AuthRoute>} />
+                  <Route path="/login"  element={<AuthRoute><Login /></AuthRoute>} />
+                  <Route path="/signup" element={<AuthRoute><Signup /></AuthRoute>} />
 
-                {/* Internal App */}
-                <Route
-                  path="/*"
-                  element={
-                    <ProtectedRoute>
-                      <Layout />
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route path="leads"              element={<Leads />} />
-                  <Route path="discover-leads"     element={<DiscoverLeadsPage />} />
-                  <Route path="campaigns"          element={<Campaigns />} />
-                  <Route path="campaigns/:campaignId" element={<CampaignEditor />} />
-                  <Route path="metrics"            element={<MetricsDashboard />} />
-                  <Route path="webhooks"           element={<WebhooksDebug />} />
-                  <Route path="deliverability"     element={<Deliverability />} />
-                  <Route path="pricing"            element={<Pricing />} />
-                  <Route path="settings"           element={<Settings />} />
-                  
-                  {/* Catch-all for unknown protected routes */}
-                  <Route path="*" element={<Navigate to="/leads" replace />} />
-                </Route>
-              </Routes>
-            </Suspense>
-          </Router>
-        </ToastProvider>
-      </AuthProvider>
+                  {/* Internal App */}
+                  <Route
+                    path="/*"
+                    element={
+                      <ProtectedRoute>
+                        <Layout />
+                      </ProtectedRoute>
+                    }
+                  >
+                    <Route path="dashboard"          element={<Dashboard />} />
+                    <Route path="leads"              element={<Leads />} />
+                    <Route path="discover-leads"     element={<DiscoverLeadsPage />} />
+                    <Route path="campaigns"          element={<Campaigns />} />
+                    <Route path="campaigns/:campaignId" element={<CampaignEditor />} />
+                    <Route path="metrics"            element={<MetricsDashboard />} />
+                    <Route path="webhooks"           element={<WebhooksDebug />} />
+                    <Route path="deliverability"     element={<Deliverability />} />
+                    <Route path="mailboxes"          element={<Mailboxes />} />
+                    <Route path="pricing"            element={<Pricing />} />
+                    <Route path="settings"           element={<Settings />} />
+
+                    {/* Default authenticated route → Dashboard */}
+                    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                  </Route>
+                </Routes>
+              </Suspense>
+            </Router>
+          </ToastProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   )
 }

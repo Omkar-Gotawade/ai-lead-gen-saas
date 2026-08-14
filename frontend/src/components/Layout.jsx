@@ -1,94 +1,126 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../context/ThemeContext'
 import { useState } from 'react'
 import {
   Users,
   Search,
   Mail,
   BarChart2,
-  Webhook,
   ShieldCheck,
   Settings,
   LogOut,
   Menu,
   X,
-  Zap,
-  CreditCard,
-  ChevronDown,
+  LayoutDashboard,
   Inbox,
+  ChevronDown,
+  Sun,
+  Moon,
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */
 const mainNav = [
-  { name: 'Leads',          to: '/leads',          icon: Users },
-  { name: 'Discover',       to: '/discover-leads', icon: Search },
-  { name: 'Campaigns',      to: '/campaigns',      icon: Mail },
-  { name: 'Analytics',      to: '/metrics',        icon: BarChart2 },
-  { name: 'Deliverability', to: '/deliverability', icon: ShieldCheck },
-  { name: 'Webhooks',       to: '/webhooks',       icon: Webhook },
+  { name: 'Dashboard',      to: '/dashboard',      icon: LayoutDashboard },
+  { name: 'Leads',          to: '/leads',           icon: Users },
+  { name: 'Discover',       to: '/discover-leads',  icon: Search },
+  { name: 'Campaigns',      to: '/campaigns',       icon: Mail },
+  { name: 'Deliverability', to: '/deliverability',  icon: ShieldCheck },
+  { name: 'Mailboxes',      to: '/mailboxes',       icon: Inbox },
+  { name: 'Analytics',      to: '/metrics',         icon: BarChart2 },
 ]
 
 const bottomNav = [
   { name: 'Settings', to: '/settings', icon: Settings },
-  { name: 'Pricing',  to: '/pricing',  icon: CreditCard },
 ]
 
 const allNav = [...mainNav, ...bottomNav]
+
 function getPageTitle(pathname) {
   const match = allNav.find(
     (item) => pathname === item.to || pathname.startsWith(item.to + '/')
   )
-  return match?.name ?? ''
+  return match?.name ?? 'Prosario'
 }
 
-/* ─── Sub-components ────────────────────────────────────────── */
+/* ─── Prosario Logo Mark ────────────────────────────────────── */
+function ProsarioMark({ size = 32 }) {
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.28),
+        background: 'linear-gradient(145deg, #7c6fff 0%, #635bff 60%, #5449eb 100%)',
+        boxShadow: '0 0 0 1px rgba(99,91,255,0.25), 0 2px 8px rgba(99,91,255,0.35)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+      }}
+    >
+      <span
+        style={{
+          fontFamily: 'Outfit, system-ui, sans-serif',
+          fontWeight: 800,
+          fontSize: Math.round(size * 0.5),
+          color: '#ffffff',
+          letterSpacing: '-0.04em',
+          lineHeight: 1,
+          userSelect: 'none',
+        }}
+      >
+        P
+      </span>
+    </div>
+  )
+}
+
+/* ─── Nav Item ──────────────────────────────────────────────── */
 function NavItem({ item, isActive, onClick }) {
   const Icon = item.icon
   return (
     <Link
       to={item.to}
       onClick={onClick}
-      className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-all duration-200 select-none ${
+      className={`group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150 select-none ${
         isActive
-          ? 'bg-white/[0.07] text-white'
-          : 'text-sidebar-text hover:bg-white/[0.04] hover:text-white/80'
+          ? 'text-brand-700'
+          : 'text-ink-500 hover:text-ink-800'
       }`}
+      style={
+        isActive
+          ? { background: 'rgba(99,91,255,0.08)', boxShadow: 'inset 0 0 0 1px rgba(99,91,255,0.15)' }
+          : {}
+      }
+      onMouseEnter={e => {
+        if (!isActive) e.currentTarget.style.background = 'var(--surface-2)'
+      }}
+      onMouseLeave={e => {
+        if (!isActive) e.currentTarget.style.background = 'transparent'
+      }}
     >
-      {/* Active left-rail glow */}
+      {/* Active brand left rail */}
       {isActive && (
         <span
-          className="absolute left-0 top-[18%] bottom-[18%] w-[2.5px] rounded-r-full"
+          className="absolute left-0 top-[20%] bottom-[20%] w-[2.5px] rounded-r-full"
           style={{
-            background: 'linear-gradient(180deg, #fbbf24, #d97706)',
-            boxShadow: '0 0 10px rgba(245,158,11,0.7)',
+            background: 'linear-gradient(180deg, #7c6fff, #635bff)',
+            boxShadow: '0 0 8px rgba(99, 91, 255, 0.5)',
           }}
         />
       )}
 
       {/* Icon */}
       <span
-        className={`w-6 h-6 shrink-0 flex items-center justify-center rounded-md transition-all duration-200 ${
-          isActive
-            ? 'text-amber-400'
-            : 'text-sidebar-muted group-hover:text-white/60'
+        className={`w-5 h-5 shrink-0 flex items-center justify-center transition-colors duration-150 ${
+          isActive ? 'text-brand-600' : 'text-ink-400 group-hover:text-ink-600'
         }`}
-        style={isActive ? {
-          background: 'rgba(245,158,11,0.12)',
-          boxShadow: '0 0 8px rgba(245,158,11,0.15)',
-        } : {}}
       >
-        <Icon className="w-[15px] h-[15px]" />
+        <Icon className="w-[15px] h-[15px]" strokeWidth={isActive ? 2 : 1.75} />
       </span>
 
       <span className="truncate flex-1">{item.name}</span>
-
-      {/* Active amber dot */}
-      {isActive && (
-        <span
-          className="w-1.5 h-1.5 rounded-full shrink-0"
-          style={{ background: '#f59e0b', boxShadow: '0 0 6px rgba(245,158,11,0.8)' }}
-        />
-      )}
     </Link>
   )
 }
@@ -96,6 +128,7 @@ function NavItem({ item, isActive, onClick }) {
 /* ─── Sidebar ───────────────────────────────────────────────── */
 function Sidebar({ onClose }) {
   const { logout, user } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -104,116 +137,134 @@ function Sidebar({ onClose }) {
     location.pathname === path || location.pathname.startsWith(path + '/')
 
   const handleLogout = () => {
-    logout()
-    navigate('/login')
+    navigate('/')
+    setTimeout(() => {
+      logout()
+    }, 10)
   }
 
-  const initials = user?.email?.[0]?.toUpperCase() || 'U'
+  const initial = user?.full_name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || 'U'
+  const displayName = user?.full_name || user?.email || ''
   const email = user?.email || ''
 
   return (
     <aside
       className="flex flex-col w-60 h-full sidebar-scroll overflow-y-auto"
       style={{
-        background: '#0a0b0f',
-        borderRight: '1px solid rgba(255,255,255,0.05)',
-        boxShadow: '4px 0 24px rgba(0,0,0,0.4)',
+        background: 'var(--surface-0)',
+        borderRight: '1px solid var(--border-subtle)',
       }}
     >
-      {/* Logo */}
+      {/* Wordmark & Theme Toggle */}
       <div
-        className="flex items-center gap-2.5 px-4 h-[60px] shrink-0 group cursor-default"
-        style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}
+        className="flex items-center px-4 h-[58px] shrink-0"
+        style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
-        <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-          style={{
-            background: 'linear-gradient(135deg, #d97706, #f59e0b)',
-            boxShadow: '0 0 0 1px rgba(245,158,11,0.3), 0 4px 12px rgba(217,119,6,0.4)',
-          }}
-        >
-          <Zap className="w-4 h-4 text-white" />
-        </div>
-        <span
-          className="font-bold text-[15px] tracking-tight text-white"
-          style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
-        >
-          Lead Gen AI
-        </span>
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="ml-auto text-sidebar-muted hover:text-white transition-colors"
+        <div className="flex items-center gap-2.5">
+          <ProsarioMark size={30} />
+          <span
+            className="font-bold text-[15px] tracking-[-0.02em] text-ink-900"
+            style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
           >
-            <X className="w-4 h-4" />
+            Prosario
+          </span>
+        </div>
+        
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="w-8 h-8 flex items-center justify-center rounded-full text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-colors"
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-        )}
+          
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="w-8 h-8 flex items-center justify-center rounded-full text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-colors"
+              aria-label="Close navigation"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main nav */}
-      <nav className="flex-1 px-2 pt-4 pb-2 space-y-0.5">
-        <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted">
-          Main
+      <nav className="flex-1 px-2 pt-3 pb-2" aria-label="Main navigation">
+        <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
+          Platform
         </p>
-        {mainNav.map((item) => (
-          <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
-        ))}
+        <div className="space-y-0.5">
+          {mainNav.map((item) => (
+            <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
+          ))}
+        </div>
 
-        <div className="divider-dark" />
+        <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '12px 0 10px' }} />
 
-        <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted">
+        <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
           Account
         </p>
-        {bottomNav.map((item) => (
-          <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
-        ))}
+        <div className="space-y-0.5">
+          {bottomNav.map((item) => (
+            <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
+          ))}
+        </div>
       </nav>
 
       {/* User footer */}
       <div
         className="px-2 pb-3 shrink-0 pt-2"
-        style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}
+        style={{ borderTop: '1px solid var(--border-subtle)' }}
       >
         <div className="relative">
           <button
             onClick={() => setUserMenuOpen((v) => !v)}
             className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors duration-150"
-            style={{ ':hover': { background: 'rgba(255,255,255,0.04)' } }}
-            onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+            onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
+            onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+            aria-expanded={userMenuOpen}
+            aria-label="User menu"
           >
-            {/* Avatar with amber ring */}
+            {/* Avatar */}
             <div
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0"
               style={{
-                background: 'linear-gradient(135deg, #d97706, #f59e0b)',
-                boxShadow: '0 0 0 2px rgba(245,158,11,0.2)',
+                background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
+                boxShadow: '0 0 0 2px rgba(59, 130, 246, 0.2)',
               }}
             >
-              {initials}
+              {initial}
             </div>
             <div className="flex-1 text-left min-w-0">
-              <p className="text-[12px] font-medium text-sidebar-text truncate">{email}</p>
+              <p className="text-[11px] font-semibold text-ink-900 truncate leading-tight">{displayName}</p>
+              {displayName !== email && (
+                <p className="text-[10px] text-ink-500 truncate leading-tight">{email}</p>
+              )}
             </div>
-            <ChevronDown className={`w-3.5 h-3.5 text-sidebar-muted shrink-0 transition-transform duration-150 ${userMenuOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 text-ink-400 ${userMenuOpen ? 'rotate-180' : ''}`}
+            />
           </button>
 
           {userMenuOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} />
               <div
-                className="absolute bottom-full left-0 right-0 mb-1 rounded-lg py-1 z-20 animate-fade-up"
+                className="absolute bottom-full left-0 right-0 mb-1.5 rounded-xl py-1.5 z-20 animate-scale-in"
                 style={{
-                  background: '#111220',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+                  background: 'var(--surface-0)',
+                  border: '1px solid var(--border-subtle)',
+                  boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
                 }}
               >
                 <button
                   onClick={handleLogout}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-red-400 hover:bg-white/[0.04] transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-red-600 hover:bg-red-50 transition-colors rounded-lg mx-1 w-[calc(100%-8px)]"
                 >
-                  <LogOut className="w-4 h-4 shrink-0" />
+                  <LogOut className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                   Sign out
                 </button>
               </div>
@@ -232,7 +283,7 @@ const Layout = () => {
   const pageTitle = getPageTitle(location.pathname)
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#0d0e18' }}>
+    <div className="flex h-screen overflow-hidden bg-surface-1">
       {/* Accessibility: skip to main content */}
       <a href="#main-content" className="skip-link">
         Skip to content
@@ -264,31 +315,25 @@ const Layout = () => {
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         {/* Mobile topbar */}
         <header
-          className="md:hidden flex items-center gap-3 h-14 px-4 shrink-0"
+          className="md:hidden flex items-center gap-3 h-14 px-4 shrink-0 bg-surface-0"
           style={{
-            background: '#0a0b0f',
-            borderBottom: '1px solid rgba(255,255,255,0.05)',
+            borderBottom: '1px solid var(--border-subtle)',
           }}
         >
           <button
             onClick={() => setSidebarOpen(true)}
-            className="text-sidebar-text hover:text-white transition-colors"
+            className="text-ink-600 hover:text-ink-900 transition-colors"
             aria-label="Open navigation menu"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-5 h-5" strokeWidth={1.75} />
           </button>
           <div className="flex items-center gap-2">
-            <div
-              className="w-6 h-6 rounded-md flex items-center justify-center"
-              style={{ background: 'linear-gradient(135deg, #d97706, #f59e0b)' }}
-            >
-              <Zap className="w-3.5 h-3.5 text-white" />
-            </div>
+            <ProsarioMark size={24} />
             <span
-              className="text-white font-semibold text-sm"
+              className="text-ink-900 font-bold text-sm"
               style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
             >
-              {pageTitle || 'Lead Gen AI'}
+              {pageTitle}
             </span>
           </div>
         </header>
@@ -296,8 +341,7 @@ const Layout = () => {
         {/* Page content */}
         <main
           id="main-content"
-          className="flex-1 overflow-y-auto"
-          style={{ background: '#0d0e18' }}
+          className="flex-1 overflow-y-auto bg-surface-1"
           tabIndex={-1}
         >
           <div className="page-enter">

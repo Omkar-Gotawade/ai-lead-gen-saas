@@ -21,7 +21,7 @@ import CreateLeadModal from '../components/CreateLeadModal';
 import EditLeadModal from '../components/EditLeadModal';
 import DeleteLeadModal from '../components/DeleteLeadModal';
 import CSVUploadModal from '../components/CSVUploadModal';
-import EmailComposer from '../components/EmailComposer';
+import EmptyState from '../components/ui/EmptyState';
 import AddToCampaignModal from '../components/AddToCampaignModal';
 
 import Button from '../components/ui/Button';
@@ -141,7 +141,7 @@ const Leads = () => {
           <h1 className="page-title">Leads</h1>
           <p className="page-subtitle mt-0.5">
             {total > 0 ? (
-              <><span className="stat-number" style={{ color: '#f59e0b', fontSize: '0.9rem' }}>{total}</span> contacts in your database</>
+              <><span className="stat-number" style={{ color: 'var(--brand-600)', fontSize: '0.9rem' }}>{total}</span> contacts in your database</>
             ) : 'Manage your contacts and prospects'}
           </p>
         </div>
@@ -181,33 +181,29 @@ const Leads = () => {
         </Alert>
       )}
 
-      {/* Search bar */}
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none" style={{ color: '#343a52' }} />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search by name, email, company…"
-          className="w-full pl-9 pr-8 py-2 text-sm rounded-lg transition-colors focus:outline-none"
-          style={{
-            background: '#111220',
-            border: '1px solid rgba(255,255,255,0.08)',
-            color: '#c8cce0',
-          }}
-          onFocus={e => { e.target.style.borderColor = '#d97706'; e.target.style.boxShadow = '0 0 0 3px rgba(245,158,11,0.12)'; }}
-          onBlur={e => { e.target.style.borderColor = 'rgba(255,255,255,0.08)'; e.target.style.boxShadow = 'none'; }}
-        />
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 transition-colors"
-            style={{ color: '#343a52' }}
-            aria-label="Clear search"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
+      {/* Search bar & Selection Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative w-full max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-400 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by name, email, company…"
+            className="w-full pl-9 pr-8 py-2 text-sm rounded-lg transition-colors focus:outline-none bg-white border border-[var(--border-subtle)] text-ink-900"
+            onFocus={e => { e.target.style.borderColor = 'var(--brand-400)'; e.target.style.boxShadow = '0 0 0 3px var(--brand-100)'; }}
+            onBlur={e => { e.target.style.borderColor = 'var(--border-subtle)'; e.target.style.boxShadow = 'none'; }}
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-900 transition-colors"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Table card */}
@@ -254,7 +250,7 @@ const Leads = () => {
                       checked={selectedLeadIds.length === filteredLeads.length && filteredLeads.length > 0}
                       onChange={handleSelectAll}
                       className="w-3.5 h-3.5 rounded cursor-pointer"
-                      style={{ accentColor: '#f59e0b' }}
+                      style={{ accentColor: 'var(--brand-600)' }}
                     />
                   </th>
                   <th>Name</th>
@@ -268,48 +264,43 @@ const Leads = () => {
               <tbody>
                 {filteredLeads.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="py-16 text-center text-ink-400">
-                      <div className="flex flex-col items-center gap-3">
-                        <Users className="w-10 h-10 text-ink-200" />
-                        <div>
-                          <p className="font-medium text-ink-600">
-                            {searchQuery ? 'No matching leads' : 'No leads yet'}
-                          </p>
-                          <p className="text-sm mt-0.5">
-                            {searchQuery
-                              ? 'Try a different search term'
-                              : 'Add a lead manually or import a CSV'}
-                          </p>
-                        </div>
-                      </div>
+                    <td colSpan="7" className="py-12">
+                      <EmptyState
+                        icon={<Users />}
+                        title={searchQuery ? 'No matching leads' : 'No leads yet'}
+                        description={searchQuery 
+                          ? 'Try a different search term or clear the filter.' 
+                          : 'Add a lead manually or import a CSV to start building your pipeline.'
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
                   filteredLeads.map((lead) => (
-                    <tr key={lead.id}>
+                    <tr key={lead.id} className="group hover:bg-brand-50 transition-colors">
                       <td className="w-10 px-4">
                         <input
                           type="checkbox"
                           checked={selectedLeadIds.includes(lead.id)}
                           onChange={() => handleSelectLead(lead.id)}
                           className="w-3.5 h-3.5 rounded cursor-pointer"
-                          style={{ accentColor: '#f59e0b' }}
+                          style={{ accentColor: 'var(--brand-600)' }}
                         />
                       </td>
                       <td>
                         <div className="flex items-center gap-2.5">
                           <div
                             className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                            style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.2)' }}
+                            style={{ background: 'var(--brand-100)', color: 'var(--brand-600)', border: '1px solid var(--brand-200)' }}
                           >
                             {lead.full_name?.[0]?.toUpperCase() || '?'}
                           </div>
-                          <span className="font-medium" style={{ color: '#e8eaf5' }}>{lead.full_name}</span>
+                          <span className="font-medium text-ink-900 group-hover:text-brand-600 transition-colors">{lead.full_name}</span>
                         </div>
                       </td>
-                      <td style={{ color: '#6b7290' }}>{lead.email}</td>
-                      <td style={{ color: '#8b8fa8' }}>{lead.company || <span style={{ color: '#252840' }}>—</span>}</td>
-                      <td style={{ color: '#6b7290', fontSize: '0.75rem' }}>{lead.title || <span style={{ color: '#252840' }}>—</span>}</td>
+                      <td className="text-ink-400">{lead.email}</td>
+                      <td className="text-ink-300">{lead.company || <span className="text-ink-600">—</span>}</td>
+                      <td className="text-ink-400 text-xs">{lead.title || <span className="text-ink-600">—</span>}</td>
                       <td>
                         <Badge variant="default" size="xs" className="capitalize">
                           {lead.source || 'Manual'}
@@ -322,10 +313,7 @@ const Leads = () => {
                               href={withProtocol(lead.linkedin_url)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-1.5 rounded-md transition-colors"
-                              style={{ color: '#343a52' }}
-                              onMouseEnter={e => { e.currentTarget.style.color = '#06b6d4'; e.currentTarget.style.background = 'rgba(6,182,212,0.08)'; }}
-                              onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                              className="p-1.5 rounded-md transition-colors text-ink-400 hover:text-cyan-400 hover:bg-cyan-500/10"
                               title="View LinkedIn profile"
                             >
                               <Linkedin className="w-3.5 h-3.5" />
@@ -333,10 +321,7 @@ const Leads = () => {
                           )}
                           <button
                             onClick={() => { setSelectedLead(lead); setShowComposer(true); }}
-                            className="p-1.5 rounded-md transition-colors"
-                            style={{ color: '#343a52' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = '#f59e0b'; e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                            className="p-1.5 rounded-md transition-colors text-ink-400 hover:text-brand-500 hover:bg-brand-500/10"
                             title="Compose Email"
                           >
                             <Mail className="w-3.5 h-3.5" />
@@ -344,32 +329,23 @@ const Leads = () => {
                           <button
                             onClick={() => handleEnrichLead(lead.id)}
                             disabled={enrichingLeads.has(lead.id)}
-                            className={`p-1.5 rounded-md transition-colors ${
-                              enrichingLeads.has(lead.id) ? 'animate-pulse-soft' : ''
+                            className={`p-1.5 rounded-md transition-colors text-ink-400 hover:text-brand-500 hover:bg-brand-500/10 ${
+                              enrichingLeads.has(lead.id) ? 'animate-pulse-soft text-brand-500' : ''
                             }`}
-                            style={{ color: enrichingLeads.has(lead.id) ? '#f59e0b' : '#343a52' }}
-                            onMouseEnter={e => { if (!enrichingLeads.has(lead.id)) { e.currentTarget.style.color = '#f59e0b'; e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; }}}
-                            onMouseLeave={e => { if (!enrichingLeads.has(lead.id)) { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}}
                             title="Enrich with AI"
                           >
                             <Sparkles className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => { setSelectedLead(lead); setShowEditModal(true); }}
-                            className="p-1.5 rounded-md transition-colors"
-                            style={{ color: '#343a52' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = '#c8cce0'; e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                            className="p-1.5 rounded-md transition-colors text-ink-400 hover:text-ink-900 hover:bg-surface-2"
                             title="Edit"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => { setSelectedLead(lead); setShowDeleteModal(true); }}
-                            className="p-1.5 rounded-md transition-colors"
-                            style={{ color: '#343a52' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                            className="p-1.5 rounded-md transition-colors text-ink-400 hover:text-danger hover:bg-danger/10"
                             title="Delete"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

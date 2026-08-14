@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { Mail, ArrowRight, Shield, Zap, Check } from 'lucide-react'
+import { Mail, ArrowRight, Shield, Check } from 'lucide-react'
 import PasswordInput from '../components/ui/PasswordInput'
 
 const PERKS = [
@@ -46,8 +46,8 @@ export default function Signup() {
       {/* Left panel */}
       <div className="auth-left">
         <div className="auth-logo">
-          <div className="auth-logo-icon"><Zap size={18} className="text-white" /></div>
-          <span className="auth-logo-text">Lead Gen AI</span>
+          <div className="auth-logo-icon">P</div>
+          <span className="auth-logo-text">Prosario</span>
         </div>
 
         <div className="auth-hero">
@@ -60,7 +60,7 @@ export default function Signup() {
             <span className="auth-headline-gradient">deals today</span>
           </h2>
           <p className="auth-subheadline">
-            Join 500+ B2B teams using Lead Gen AI to automate outreach, discover leads, and convert at scale.
+            Join 500+ B2B teams using Prosario to automate outreach, discover leads, and convert at scale.
           </p>
 
           <ul className="auth-features">
@@ -99,8 +99,8 @@ export default function Signup() {
       {/* Right panel */}
       <div className="auth-right">
         <div className="auth-logo auth-logo-mobile">
-          <div className="auth-logo-icon"><Zap size={18} className="text-white" /></div>
-          <span className="auth-logo-text">Lead Gen AI</span>
+          <div className="auth-logo-icon">P</div>
+          <span className="auth-logo-text">Prosario</span>
         </div>
 
         <div className="auth-card animate-fade-up">
@@ -136,7 +136,6 @@ export default function Signup() {
               onChange={(e) => setPassword(e.target.value)}
               required autoComplete="new-password"
               placeholder="Min. 8 characters"
-              dark
             />
 
             <PasswordInput
@@ -145,7 +144,6 @@ export default function Signup() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               required autoComplete="new-password"
               placeholder="••••••••"
-              dark
             />
 
             <button type="submit" disabled={loading} className="auth-submit">
@@ -158,10 +156,10 @@ export default function Signup() {
             </button>
           </form>
 
-          <p style={{ fontSize: '0.7rem', color: '#343a52', textAlign: 'center', marginTop: '0.75rem', lineHeight: 1.5 }}>
+          <p style={{ fontSize: '0.7rem', color: '#64748b', textAlign: 'center', marginTop: '0.75rem', lineHeight: 1.5 }}>
             By signing up you agree to our{' '}
-            <a href="#" style={{ color: '#7c3aed' }}>Terms</a> and{' '}
-            <a href="#" style={{ color: '#7c3aed' }}>Privacy Policy</a>
+            <a href="#" style={{ color: 'var(--brand-600)' }}>Terms</a> and{' '}
+            <a href="#" style={{ color: 'var(--brand-600)' }}>Privacy Policy</a>
           </p>
 
           <p className="auth-switch">

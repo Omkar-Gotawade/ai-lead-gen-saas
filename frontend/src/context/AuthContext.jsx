@@ -11,56 +11,42 @@ export const AuthProvider = ({ children }) => {
   const fetchUserInfo = async () => {
     try {
       const response = await api.get('/auth/me')
-      console.log('✓ User info fetched:', response.data)
       return response.data
-    } catch (error) {
-      console.error('✗ Failed to fetch user info:', error)
+    } catch {
       return null
     }
   }
 
   useEffect(() => {
-    console.log('🔄 AuthContext: Initializing...')
-    // Check if user is logged in on mount
     const token = localStorage.getItem('token')
-    console.log('🔑 Token exists:', !!token)
-    
+
     if (token) {
-      // Try to load from localStorage first for faster initial load
       const cachedUser = localStorage.getItem('user')
-      console.log('💾 Cached user exists:', !!cachedUser)
-      
+
       if (cachedUser) {
         try {
           const parsedUser = JSON.parse(cachedUser)
           if (parsedUser.id) {
-            console.log('✓ Using cached user:', parsedUser.email)
             setUser(parsedUser)
             setLoading(false)
             return
           }
-        } catch (e) {
-          console.error('Failed to parse cached user:', e)
+        } catch {
+          // Invalid cached user — fall through to fetch
         }
       }
-      
-      // If no cached user or invalid, fetch from server
-      console.log('📡 Fetching user info from server...')
+
       fetchUserInfo().then(userInfo => {
         if (userInfo) {
-          console.log('✓ User fetched successfully:', userInfo.email)
           setUser(userInfo)
           localStorage.setItem('user', JSON.stringify(userInfo))
         } else {
-          // If fetch fails, user needs to login again
-          console.log('✗ Failed to fetch user, clearing session')
           localStorage.removeItem('token')
           localStorage.removeItem('user')
         }
         setLoading(false)
       })
     } else {
-      console.log('❌ No token found')
       setLoading(false)
     }
   }, [])
@@ -69,14 +55,13 @@ export const AuthProvider = ({ children }) => {
     const response = await authAPI.login(email, password)
     const { access_token } = response.data
     localStorage.setItem('token', access_token)
-    
-    // Fetch user info after login
+
     const userInfo = await fetchUserInfo()
     if (userInfo) {
       setUser(userInfo)
       localStorage.setItem('user', JSON.stringify(userInfo))
     }
-    
+
     return response
   }
 

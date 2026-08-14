@@ -463,7 +463,7 @@ function CampaignEditor() {
                           </label>
                           <textarea
                             rows="3"
-                            className="w-full px-3 py-2.5 bg-surface border border-ink-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 text-sm text-ink-900 placeholder-ink-400 transition-colors resize-none"
+                            className="w-full px-3 py-2.5 bg-white border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 text-sm text-ink-900 placeholder-ink-400 transition-colors resize-none"
                             placeholder="What are you selling? What are the key benefits? How does it help the prospect?"
                             value={stepForm.product_description}
                             onChange={(e) =>
@@ -499,7 +499,7 @@ function CampaignEditor() {
                   </label>
                   <textarea
                     rows="7"
-                    className="w-full px-3 py-2.5 bg-surface border border-ink-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 text-sm text-ink-900 placeholder-ink-400 font-mono leading-relaxed transition-colors resize-none"
+                    className="w-full px-3 py-2.5 bg-white border border-[var(--border-subtle)] rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 text-sm text-ink-900 placeholder-ink-400 font-mono leading-relaxed transition-colors resize-none"
                     placeholder={`Hi {{first_name}},\n\nI noticed you work at {{company}}...\n\nBest regards`}
                     value={stepForm.body_template}
                     onChange={(e) =>

@@ -43,6 +43,7 @@ function Campaigns() {
   const [isCreating, setIsCreating] = useState(false);
   const [showManualBuilder, setShowManualBuilder] = useState(false);
   const [showAiBuilder, setShowAiBuilder] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   /* ── Confirm delete dialog state ──────────────────────────── */
   const [pendingDelete, setPendingDelete] = useState(null); // { id, name }
@@ -71,6 +72,7 @@ function Campaigns() {
       setError(null);
       await createNewCampaign(newCampaign);
       setNewCampaign({ name: '', description: '' });
+      setShowCreateModal(false);
       toast.success('Campaign created.', 'Success');
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to create campaign');
@@ -113,6 +115,13 @@ function Campaigns() {
           <h1 className="page-title">Campaigns</h1>
           <p className="page-subtitle mt-0.5">Create and manage multi-step email sequences</p>
         </div>
+        <Button 
+          onClick={() => setShowCreateModal(true)} 
+          icon={<Plus className="w-4 h-4" />}
+          className="bg-brand-500 hover:bg-brand-400 text-white shadow-glow-sm"
+        >
+          New Campaign
+        </Button>
       </div>
 
       {/* Alerts */}
@@ -145,45 +154,66 @@ function Campaigns() {
         </Alert>
       )}
 
-      {/* Create Campaign */}
-      <Card>
-        <CardHeader>
-          <CardTitle>New Campaign</CardTitle>
-        </CardHeader>
-        <form onSubmit={handleCreateCampaign}>
-          <CardContent className="pt-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                label="Campaign Name"
-                placeholder="e.g., Q1 Outreach"
-                value={newCampaign.name}
-                onChange={(e) => setNewCampaign({ ...newCampaign, name: e.target.value })}
-                required
-              />
-              <Input
-                label="Description (optional)"
-                placeholder="Brief description of campaign goals"
-                value={newCampaign.description}
-                onChange={(e) => setNewCampaign({ ...newCampaign, description: e.target.value })}
-              />
+      {/* Create Campaign Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div 
+            className="absolute inset-0" 
+            onClick={() => setShowCreateModal(false)}
+          />
+          <div className="relative w-full max-w-lg bg-white border border-[var(--border-subtle)] rounded-2xl shadow-card-lg animate-in slide-in-from-bottom-4 duration-300">
+            <div className="flex items-center justify-between p-5 border-b border-[var(--border-subtle)]">
+              <h2 className="text-lg font-display font-bold text-ink-900">New Campaign</h2>
+              <button 
+                onClick={() => setShowCreateModal(false)}
+                className="text-ink-400 hover:text-ink-900 transition-colors"
+              >
+                ✕
+              </button>
             </div>
-          </CardContent>
-          <CardFooter className="gap-3 mt-0 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-            <Button
-              type="submit"
-              size="sm"
-              loading={isCreating}
-              disabled={isCreating || !hasEmailProvider}
-              icon={<Plus className="w-3.5 h-3.5" />}
-            >
-              {isCreating ? 'Creating…' : 'Create Campaign'}
-            </Button>
-            {!hasEmailProvider && (
-              <p className="text-xs text-ink-400">Configure email provider in Settings first</p>
-            )}
-          </CardFooter>
-        </form>
-      </Card>
+            <form onSubmit={handleCreateCampaign}>
+              <div className="p-5 space-y-4">
+                <Input
+                  label="Campaign Name"
+                  placeholder="e.g., Q1 Outreach"
+                  value={newCampaign.name}
+                  onChange={(e) => setNewCampaign({ ...newCampaign, name: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Description (optional)"
+                  placeholder="Brief description of campaign goals"
+                  value={newCampaign.description}
+                  onChange={(e) => setNewCampaign({ ...newCampaign, description: e.target.value })}
+                />
+              </div>
+              <div className="p-5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3 bg-brand-50 rounded-b-2xl">
+                <Button 
+                  type="button" 
+                  variant="ghost" 
+                  onClick={() => setShowCreateModal(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  loading={isCreating}
+                  disabled={isCreating || !hasEmailProvider}
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  className="bg-brand-500 hover:bg-brand-400 text-white shadow-glow-sm"
+                >
+                  {isCreating ? 'Creating…' : 'Create Campaign'}
+                </Button>
+              </div>
+              {!hasEmailProvider && (
+                <div className="px-5 pb-5">
+                  <p className="text-xs text-brand-500 text-center">Configure email provider in Settings first</p>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Error */}
       {error && (
@@ -239,10 +269,14 @@ function Campaigns() {
               </thead>
               <tbody>
                 {campaigns.map((campaign) => (
-                  <tr key={campaign.id}>
-                    <td className="font-medium" style={{ color: '#e8eaf5' }}>{campaign.name}</td>
-                    <td className="max-w-xs truncate" style={{ color: '#4a5168' }}>
-                      {campaign.description || <span style={{ color: '#252840' }}>—</span>}
+                  <tr key={campaign.id} className="group hover:bg-brand-50 transition-colors">
+                    <td className="font-medium text-ink-900 group-hover:text-brand-600 transition-colors">
+                      <Link to={`/campaigns/${campaign.id}`} className="hover:underline">
+                        {campaign.name}
+                      </Link>
+                    </td>
+                    <td className="max-w-xs truncate text-ink-300">
+                      {campaign.description || <span className="text-ink-500">—</span>}
                     </td>
                     <td>
                       <Badge
@@ -279,10 +313,10 @@ function Campaigns() {
                           Pause
                         </Button>
                       ) : (
-                        <span className="text-xs" style={{ color: '#252840' }}>—</span>
+                        <span className="text-xs text-ink-500">—</span>
                       )}
                     </td>
-                    <td className="text-xs" style={{ color: '#4a5168' }}>
+                    <td className="text-xs text-ink-400">
                       {new Date(campaign.created_at).toLocaleDateString()}
                     </td>
                     <td className="text-right pr-4">
@@ -291,17 +325,14 @@ function Campaigns() {
                           size="xs"
                           variant="ghost"
                           onClick={() => navigate(`/campaigns/${campaign.id}`)}
-                          style={{ color: '#f59e0b' }}
+                          className="text-brand-500 hover:text-brand-400 hover:bg-brand-500/10"
                         >
                           Edit
                           <ArrowRight className="w-3 h-3 ml-1" />
                         </Button>
                         <button
                           onClick={() => setPendingDelete({ id: campaign.id, name: campaign.name })}
-                          className="p-1.5 rounded-md transition-colors"
-                          style={{ color: '#343a52' }}
-                          onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; }}
-                          onMouseLeave={e => { e.currentTarget.style.color = '#343a52'; e.currentTarget.style.background = 'transparent'; }}
+                          className="p-1.5 rounded-md transition-colors text-ink-400 hover:text-danger hover:bg-danger/10"
                           title="Delete"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

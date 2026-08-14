@@ -12,7 +12,8 @@ celery_app = Celery(
         "app.workers.tasks",
         "app.workers.email_worker",
         "app.workers.campaign_worker",
-        "app.workers.lead_discovery_worker"
+        "app.workers.lead_discovery_worker",
+        "app.workers.keyword_search_worker"
     ]
 )
 

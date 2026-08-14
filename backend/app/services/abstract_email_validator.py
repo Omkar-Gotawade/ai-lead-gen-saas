@@ -8,9 +8,14 @@ logger = logging.getLogger(__name__)
 
 
 class AbstractEmailValidator:
-    """Validate email addresses using Abstract API."""
+    """Validate email addresses using Abstract API (Email Reputation).
 
-    BASE_URL = "https://emailvalidation.abstractapi.com/v1/"
+    Uses the Email Reputation API which returns deliverability signals:
+    is_mx_found, is_smtp_valid, quality_score, is_disposable_email, etc.
+    API docs: https://app.abstractapi.com/api/email-reputation
+    """
+
+    BASE_URL = "https://emailreputation.abstractapi.com/v1/"
 
     def __init__(self, api_key: str):
         self.api_key = api_key

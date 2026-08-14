@@ -24,14 +24,15 @@ const Button = React.forwardRef(function Button({
   ].join(' ');
 
   const variants = {
-    primary:     'bg-gradient-brand text-[#07080f] hover:opacity-90 shadow-glow-amber focus:ring-brand-400',
-    secondary:   'bg-white/[0.06] text-white/70 hover:bg-white/[0.1] hover:text-white border border-white/[0.08] focus:ring-brand-500',
-    success:     'bg-success text-white hover:bg-emerald-600 shadow-soft focus:ring-success',
-    danger:      'bg-danger text-white hover:bg-red-600 shadow-soft focus:ring-danger',
-    destructive: 'bg-danger text-white hover:bg-red-600 shadow-soft focus:ring-danger',
-    ghost:       'text-white/50 hover:bg-white/[0.05] hover:text-white/80 focus:ring-brand-400',
-    outline:     'bg-transparent text-white/60 border border-white/[0.1] hover:bg-white/[0.05] hover:text-white hover:border-white/[0.15] focus:ring-brand-400',
-    link:        'text-brand-400 hover:text-brand-300 hover:underline focus:ring-brand-400 px-0 py-0',
+    primary:     'bg-brand-500 text-white hover:bg-brand-600 shadow-sm focus:ring-brand-400',
+    default:     'bg-brand-500 text-white hover:bg-brand-600 shadow-sm focus:ring-brand-400',
+    secondary:   'bg-ink-100 text-ink-700 hover:bg-ink-200 border border-ink-200 focus:ring-brand-400',
+    success:     'bg-success text-white hover:bg-emerald-600 shadow-sm focus:ring-success',
+    danger:      'bg-danger text-white hover:bg-red-600 shadow-sm focus:ring-danger',
+    destructive: 'bg-danger text-white hover:bg-red-600 shadow-sm focus:ring-danger',
+    ghost:       'text-ink-600 hover:bg-ink-100 hover:text-ink-900 focus:ring-brand-400',
+    outline:     'bg-white text-ink-700 border border-[var(--border-subtle)] hover:bg-ink-50 hover:border-ink-300 focus:ring-brand-400 shadow-sm',
+    link:        'text-brand-600 hover:text-brand-700 hover:underline focus:ring-brand-400 px-0 py-0',
   };
 
   const sizes = {

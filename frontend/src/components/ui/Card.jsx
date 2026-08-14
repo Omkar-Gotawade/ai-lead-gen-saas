@@ -3,11 +3,7 @@ import React from 'react';
 const Card = React.forwardRef(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={`rounded-xl shadow-card ${className || ''}`}
-    style={{
-      background: '#111220',
-      border: '1px solid rgba(255,255,255,0.06)',
-    }}
+    className={`bg-white border border-[var(--border-subtle)] rounded-xl shadow-card ${className || ''}`}
     {...props}
   />
 ))
@@ -25,8 +21,8 @@ CardHeader.displayName = 'CardHeader'
 const CardTitle = React.forwardRef(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={`text-base font-semibold leading-snug tracking-tight ${className || ''}`}
-    style={{ fontFamily: 'Syne, system-ui, sans-serif', color: '#e8eaf5' }}
+    className={`text-base font-semibold leading-snug tracking-tight text-ink-900 ${className || ''}`}
+    style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
     {...props}
   />
 ))
@@ -35,8 +31,7 @@ CardTitle.displayName = 'CardTitle'
 const CardDescription = React.forwardRef(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={`text-sm ${className || ''}`}
-    style={{ color: '#343a52' }}
+    className={`text-sm text-ink-500 ${className || ''}`}
     {...props}
   />
 ))

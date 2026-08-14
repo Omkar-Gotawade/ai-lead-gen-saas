@@ -138,25 +138,19 @@ class SerpScraper:
         industry: Optional[str],
         max_results: int
     ) -> List[dict]:
-        """Search using Apify google-search-scraper as a reliable fallback.
-        
-        Args:
-            keywords: Search keywords
-            location: Optional location
-            industry: Optional industry
-            max_results: Max results
-            
-        Returns:
-            List of domain results
+        """Search using Apify Google Places Scraper as a reliable fallback.
+
+        Returns rich company objects with name, website, phone, industry,
+        description, logo, employee count, headquarters, and LinkedIn company URL.
         """
         from app.config import settings
         apify_token = getattr(settings, "APIFY_API_TOKEN", "")
         if not apify_token:
             logger.warning("No APIFY_API_TOKEN found for fallback company search. Falling back to demo domains.")
             return self._get_demo_domains(keywords, industry, max_results)
-        # Build search query
+
         query = self._build_search_query(keywords, location, industry)
-        
+
         endpoint = (
             f"https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items"
             f"?token={apify_token}"
@@ -166,38 +160,73 @@ class SerpScraper:
             "maxCrawledPlacesPerSearch": min(100, max(20, max_results)),
             "language": "en",
         }
-        
+
         results = []
         try:
-            logger.info(f"Falling back to Apify Maps Scraper for company search: {query}")
-            response = requests.post(endpoint, json=payload, timeout=90)
+            logger.info(f"Apify Maps Scraper for company search: {query}")
+            response = requests.post(endpoint, json=payload, timeout=120)
             response.raise_for_status()
             items = response.json() or []
-            
+
             for item in items:
                 url = item.get("website", "")
                 domain = self._extract_domain(url)
-                
-                if domain and not self._is_excluded_domain(domain):
-                    if not any(r['domain'] == domain for r in results):
-                        results.append({
-                            "domain": domain,
-                            "source_url": url,
-                            "phone": item.get("phone", ""),
-                            "company_name": item.get("title", "")
-                        })
-                        if len(results) >= max_results:
-                            break
-                    
+
+                if not domain or self._is_excluded_domain(domain):
+                    continue
+                if any(r["domain"] == domain for r in results):
+                    continue
+
+                # Map Google Maps categories to industry string
+                categories = item.get("categories", []) or []
+                industry_str = ", ".join(categories[:3]) if categories else (industry or "")
+
+                # Extract address → headquarters
+                address_obj = item.get("address", "") or ""
+                if isinstance(address_obj, dict):
+                    parts = [
+                        address_obj.get("city", ""),
+                        address_obj.get("state", ""),
+                        address_obj.get("country", ""),
+                    ]
+                    headquarters = ", ".join(p for p in parts if p)
+                else:
+                    headquarters = str(address_obj)
+
+                # Description from Google snippet or editorial summary
+                description = (
+                    item.get("description")
+                    or item.get("editorialSummary", {}).get("text", "")
+                    if isinstance(item.get("editorialSummary"), dict)
+                    else item.get("editorialSummary", "")
+                ) or ""
+
+                results.append({
+                    "domain": domain,
+                    "source_url": url,
+                    "company_name": item.get("title", ""),
+                    "phone": item.get("phone", "") or item.get("phoneUnformatted", ""),
+                    "industry": industry_str,
+                    "description": str(description)[:500] if description else "",
+                    "logo_url": item.get("imageUrl", "") or "",
+                    "employee_count": "",   # Google Maps doesn't provide this; left for crawler
+                    "headquarters": headquarters,
+                    "linkedin_company_url": "",  # Resolved by keyword_search_worker
+                    "total_score": item.get("totalScore", 0),
+                })
+
+                if len(results) >= max_results:
+                    break
+
             logger.info(f"Apify Maps company search found {len(results)} valid domains.")
-            
+
         except Exception as e:
             logger.error(f"Apify Maps company search fallback failed: {str(e)}")
-            
+
         if not results:
             logger.warning("Apify scraping yielded 0 results. Fallback to demo domains.")
             return self._get_demo_domains(keywords, industry, max_results)
-            
+
         return results
     
     def _build_search_query(

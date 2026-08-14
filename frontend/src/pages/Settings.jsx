@@ -9,10 +9,8 @@ import {
   AlertCircle,
   Key,
   Shield,
-  Brain,
-  Inbox
+  Brain
 } from 'lucide-react';
-import Mailboxes from './Mailboxes';
 import {
   Card,
   CardHeader,
@@ -141,13 +139,12 @@ const Settings = () => {
     <div className="p-6 space-y-5 max-w-[1400px] mx-auto">
       <div>
         <h1 className="page-title">Settings</h1>
-        <p className="page-subtitle mt-0.5">Manage your account and application preferences</p>
+        <p className="mt-0.5 text-sm text-ink-500">Manage your account and application preferences</p>
       </div>
 
       <Tabs defaultTab="profile">
         <TabList>
           <Tab id="profile" icon={User}>Profile</Tab>
-          <Tab id="mailboxes" icon={Inbox}>Mailboxes</Tab>
           <Tab id="security" icon={Shield}>Security</Tab>
           <Tab id="ai" icon={Brain}>AI Configuration</Tab>
         </TabList>
@@ -191,10 +188,7 @@ const Settings = () => {
           </Card>
         </TabPanel>
 
-        {/* ── Mailboxes ── */}
-        <TabPanel id="mailboxes" className="pt-5">
-          <Mailboxes />
-        </TabPanel>
+
 
         {/* ── Security ── */}
         <TabPanel id="security" className="pt-5">
@@ -241,11 +235,10 @@ const Settings = () => {
         <TabPanel id="ai" className="pt-5">
           <div className="space-y-6">
             <div
-                className="flex items-start gap-3 px-4 py-3 rounded-xl text-sm"
-                style={{ background: 'rgba(245,158,11,0.07)', border: '1px solid rgba(245,158,11,0.18)' }}
+                className="flex items-start gap-3 px-4 py-3 rounded-xl text-sm bg-amber-50 border border-amber-200"
               >
-                <Brain className="h-4 w-4 mt-0.5 shrink-0" style={{ color: '#f59e0b' }} />
-                <p style={{ color: '#6b7290' }}>
+                <Brain className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
+                <p className="text-ink-600">
                   Configure AI providers for email personalization and content generation. API keys
                   are encrypted and stored securely.
                 </p>
@@ -271,17 +264,16 @@ const Settings = () => {
                     required={!aiConfig.has_key}
                   />
                   <div
-                    className="p-4 rounded-xl"
-                    style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
+                    className="p-4 rounded-xl bg-ink-50 border border-ink-100"
                   >
-                    <h4 className="text-sm font-semibold mb-2" style={{ color: '#e8eaf5' }}>
+                    <h4 className="text-sm font-semibold mb-2 text-ink-900">
                       How API Keys Are Used
                     </h4>
-                    <ul className="text-sm space-y-1 list-disc list-inside" style={{ color: '#4a5168' }}>
-                      <li>Generate personalized email content based on lead information</li>
-                      <li>Create follow-up sequences with AI assistance</li>
-                      <li>Optimize subject lines and email bodies</li>
-                      <li>All API keys are encrypted before storage</li>
+                    <ul className="text-sm space-y-1.5 list-none text-ink-600">
+                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />Generate personalized email content based on lead information</li>
+                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />Create follow-up sequences with AI assistance</li>
+                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />Optimize subject lines and email bodies</li>
+                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />All API keys are encrypted before storage</li>
                     </ul>
                   </div>
                 </CardContent>

@@ -14,9 +14,12 @@ from ..schemas.lead_discovery import (
     LeadDiscoveryStartRequest,
     LeadDiscoveryJobResponse,
     LeadDiscoveryStatusResponse,
-    DiscoveredDomainResponse
+    DiscoveredDomainResponse,
+    CompanyCardResponse,
+    SaveLeadRequest,
 )
 from ..workers.lead_discovery_worker import run_lead_discovery
+from ..workers.keyword_search_worker import run_keyword_search
 from ..routes.auth import get_current_user
 import logging
 
@@ -33,10 +36,8 @@ async def start_lead_discovery(
 ):
     """Start a new lead discovery job.
 
-    Automatically selects the best available source:
-            1. SerpAPI -> ZenRows -> Gemini -> Hunter -> Abstract (business leads)
-            2. PDL / Icypeas / Apollo / Snov fallbacks (when configured)
-            3. SERP + website crawl legacy fallback
+    By default uses the keyword search pipeline (structured company cards + decision makers).
+    Pass pipeline='people' to use the legacy people-search pipeline (Apollo/Snov/PDL).
     """
     try:
         job = LeadDiscoveryJob(
@@ -56,9 +57,13 @@ async def start_lead_discovery(
         db.commit()
         db.refresh(job)
 
+        pipeline = (request.pipeline or "keyword").lower()
         try:
-            run_lead_discovery.delay(str(job.id), max_results=request.max_results or 25)
-            logger.info("Enqueued lead discovery job %s for user %s", job.id, current_user.id)
+            if pipeline == "people":
+                run_lead_discovery.delay(str(job.id), max_results=request.max_results or 25)
+            else:
+                run_keyword_search.delay(str(job.id), max_results=request.max_results or 25)
+            logger.info("Enqueued %s job %s for user %s", pipeline, job.id, current_user.id)
         except Exception as e:
             logger.error("Failed to enqueue Celery task: %s", e)
             job.status = "failed"
@@ -80,6 +85,139 @@ async def start_lead_discovery(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create discovery job: {e}",
         )
+
+
+@router.post("/{job_id}/cancel", response_model=LeadDiscoveryJobResponse)
+async def cancel_lead_discovery(
+    job_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Cancel a running or pending lead discovery job."""
+    job = db.query(LeadDiscoveryJob).filter(
+        LeadDiscoveryJob.id == job_id,
+        LeadDiscoveryJob.user_id == current_user.id,
+    ).first()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail=f"Discovery job {job_id} not found")
+
+    if job.status not in ("pending", "running"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot cancel a job with status '{job.status}'",
+        )
+
+    job.status = "cancelled"
+    job.completed_at = datetime.utcnow()
+    db.commit()
+    db.refresh(job)
+    logger.info("Cancelled lead discovery job %s by user %s", job_id, current_user.id)
+    return job
+
+
+@router.get("/", response_model=List[LeadDiscoveryJobResponse])
+async def list_discovery_jobs(
+    limit: int = 20,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List the current user's lead discovery jobs (newest first)."""
+    jobs = db.query(LeadDiscoveryJob).filter(
+        LeadDiscoveryJob.user_id == current_user.id
+    ).order_by(LeadDiscoveryJob.created_at.desc()).limit(limit).offset(offset).all()
+    return jobs
+
+
+@router.get("/{job_id}/companies", response_model=List[CompanyCardResponse])
+async def get_company_cards(
+    job_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get structured company cards for a keyword search job."""
+    job = db.query(LeadDiscoveryJob).filter(
+        LeadDiscoveryJob.id == job_id,
+        LeadDiscoveryJob.user_id == current_user.id,
+    ).first()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail=f"Discovery job {job_id} not found")
+
+    domains = db.query(DiscoveredDomain).filter(
+        DiscoveredDomain.discovery_job_id == job_id
+    ).order_by(DiscoveredDomain.created_at.asc()).limit(100).all()
+
+    return [CompanyCardResponse.from_orm(d) for d in domains]
+
+
+@router.post("/{job_id}/save-lead", status_code=status.HTTP_201_CREATED)
+async def save_lead_from_card(
+    job_id: uuid.UUID,
+    request: SaveLeadRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Save a company card as a lead in the leads table.
+
+    If the card has a decision maker, the lead will be created with their name + title.
+    Email will be empty (Sprint 2).
+    """
+    job = db.query(LeadDiscoveryJob).filter(
+        LeadDiscoveryJob.id == job_id,
+        LeadDiscoveryJob.user_id == current_user.id,
+    ).first()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+
+    dd = db.query(DiscoveredDomain).filter(
+        DiscoveredDomain.id == request.discovered_domain_id,
+        DiscoveredDomain.discovery_job_id == job_id,
+    ).first()
+    if not dd:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company card not found")
+
+    # Build lead from card data
+    if dd.decision_maker_name:
+        name_parts = dd.decision_maker_name.split(" ", 1)
+        first = name_parts[0]
+        last = name_parts[1] if len(name_parts) > 1 else ""
+    else:
+        first = dd.company_name or dd.domain
+        last = ""
+
+    placeholder_email = f"__saved__{uuid.uuid4().hex[:8]}@{dd.domain}"
+
+    # Check if already saved
+    existing = db.query(Lead).filter(
+        Lead.org_id == current_user.id,
+        Lead.email == placeholder_email,
+    ).first()
+    if existing:
+        return {"message": "Lead already saved", "lead_id": str(existing.id)}
+
+    lead = Lead(
+        id=uuid.uuid4(),
+        org_id=current_user.id,
+        first_name=first,
+        last_name=last,
+        full_name=f"{first} {last}".strip(),
+        email=placeholder_email,
+        company=dd.company_name or dd.domain,
+        title=dd.decision_maker_title or "",
+        industry=dd.industry or "",
+        phone=dd.phone or "",
+        location=dd.headquarters or "",
+        linkedin_url=dd.decision_maker_linkedin or "",
+        source="keyword_search_manual",
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+
+    logger.info("Saved lead %s from keyword search card %s", lead.id, dd.id)
+    return {"message": "Lead saved", "lead_id": str(lead.id)}
 
 
 @router.get("/{job_id}", response_model=LeadDiscoveryStatusResponse)
@@ -112,30 +250,13 @@ async def get_lead_discovery_status(
     )
 
 
-@router.get("/", response_model=List[LeadDiscoveryJobResponse])
-async def list_discovery_jobs(
-    limit: int = 20,
-    offset: int = 0,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """List the current user's lead discovery jobs (newest first)."""
-    jobs = db.query(LeadDiscoveryJob).filter(
-        LeadDiscoveryJob.user_id == current_user.id
-    ).order_by(LeadDiscoveryJob.created_at.desc()).limit(limit).offset(offset).all()
-    return jobs
-
-
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_discovery_job(
     job_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Delete a lead discovery job and its discovered domain / person records.
-
-    Note: this does NOT delete the leads that were created from this job.
-    """
+    """Delete a lead discovery job and its discovered domain / person records."""
     job = db.query(LeadDiscoveryJob).filter(
         LeadDiscoveryJob.id == job_id,
         LeadDiscoveryJob.user_id == current_user.id,

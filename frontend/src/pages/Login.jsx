@@ -31,7 +31,7 @@ export default function Login() {
     setLoading(true)
     try {
       await login(email, password)
-      navigate('/leads')
+      navigate('/dashboard')
     } catch (err) {
       setError(err.response?.data?.detail || 'Invalid email or password')
     } finally {
@@ -53,10 +53,8 @@ export default function Login() {
       <div className="auth-left">
         {/* Logo */}
         <div className="auth-logo">
-          <div className="auth-logo-icon">
-            <Zap size={18} className="text-white" />
-          </div>
-          <span className="auth-logo-text">Lead Gen AI</span>
+          <div className="auth-logo-icon">P</div>
+          <span className="auth-logo-text">Prosario</span>
         </div>
 
         {/* Hero copy */}
@@ -69,7 +67,7 @@ export default function Login() {
             Grow your pipeline<br />
             <span className="auth-headline-gradient">with AI automation</span>
           </h2>
-          <p className="auth-subheadline">
+          <p className="auth-hero-desc">
             The smartest outreach platform for B2B teams — discover, engage, and convert leads at scale.
           </p>
 
@@ -107,7 +105,7 @@ export default function Login() {
             <span className="auth-avatar-text">Join 500+ teams</span>
           </div>
           <p className="auth-testimonial-quote">
-            "Lead Gen AI 10x'd our reply rates in 3 weeks. The AI personalization is incredible."
+            "Prosario 10x'd our reply rates in 3 weeks. The AI personalization is incredible."
           </p>
           <p className="auth-testimonial-author">— Sarah K., Head of Growth at Acme Corp</p>
         </div>
@@ -117,10 +115,8 @@ export default function Login() {
       <div className="auth-right">
         {/* Mobile logo */}
         <div className="auth-logo auth-logo-mobile">
-          <div className="auth-logo-icon">
-            <Zap size={18} className="text-white" />
-          </div>
-          <span className="auth-logo-text">Lead Gen AI</span>
+          <div className="auth-logo-icon">P</div>
+          <span className="auth-logo-text">Prosario</span>
         </div>
 
         <div className="auth-card animate-fade-up">
@@ -165,7 +161,6 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                dark
                 autoComplete="current-password"
                 placeholder="••••••••"
               />

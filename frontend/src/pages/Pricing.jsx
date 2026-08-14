@@ -95,22 +95,18 @@ function FAQItem({ q, a }) {
   const [open, setOpen] = React.useState(false)
   return (
     <div
-      style={{ background: '#111220', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 14 }}
-      className="cursor-pointer transition-all duration-200"
+      className="bg-white border border-[var(--border-subtle)] rounded-2xl cursor-pointer transition-all duration-200"
       onClick={() => setOpen((o) => !o)}
-      onMouseEnter={e => e.currentTarget.style.borderColor = 'rgba(245,158,11,0.2)'}
-      onMouseLeave={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)'}
     >
       <div className="flex items-center justify-between gap-4 p-5">
-        <h3 className="font-semibold text-sm" style={{ color: '#e8eaf5' }}>{q}</h3>
+        <h3 className="font-semibold text-sm text-ink-900">{q}</h3>
         <ChevronDown
-          className={`shrink-0 w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-          style={{ color: '#343a52' }}
+          className={`shrink-0 w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''} text-ink-400`}
         />
       </div>
       {open && (
         <div className="px-5 pb-5 animate-fade-up">
-          <p className="text-sm leading-relaxed" style={{ color: '#4a5168' }}>{a}</p>
+          <p className="text-sm leading-relaxed text-ink-500">{a}</p>
         </div>
       )}
     </div>
@@ -146,9 +142,9 @@ export default function Pricing() {
             key={idx}
             className="relative flex flex-col rounded-2xl transition-all duration-200 hover:-translate-y-1"
             style={{
-              background: plan.popular ? 'rgba(245,158,11,0.06)' : '#111220',
-              border: plan.popular ? '1px solid rgba(245,158,11,0.35)' : '1px solid rgba(255,255,255,0.06)',
-              boxShadow: plan.popular ? '0 0 40px rgba(245,158,11,0.1), inset 0 1px 0 rgba(245,158,11,0.15)' : 'none',
+              background: plan.popular ? 'var(--brand-50)' : 'var(--surface-0)',
+              border: plan.popular ? '1px solid var(--brand-300)' : '1px solid var(--border-subtle)',
+              boxShadow: plan.popular ? '0 8px 24px rgba(245,158,11,0.1)' : 'var(--shadow-sm)',
             }}
           >
             {/* Popular top edge */}
@@ -161,8 +157,8 @@ export default function Pricing() {
                 <span
                   className="px-3 py-1 text-[10px] font-bold tracking-widest uppercase rounded-full whitespace-nowrap"
                   style={plan.popular
-                    ? { background: 'linear-gradient(135deg,#d97706,#f59e0b)', color: '#07080f' }
-                    : { background: 'rgba(255,255,255,0.06)', color: '#4a5168', border: '1px solid rgba(255,255,255,0.08)' }
+                    ? { background: 'linear-gradient(135deg,#d97706,#f59e0b)', color: 'white' }
+                    : { background: 'var(--surface-1)', color: 'var(--ink-600)', border: '1px solid var(--border-subtle)' }
                   }
                 >
                   {plan.badge}
@@ -171,17 +167,17 @@ export default function Pricing() {
             )}
 
             <div className="text-center pt-10 pb-4 px-6">
-              <h2 className="text-xl font-bold mb-1" style={{ fontFamily: 'Syne, sans-serif', color: '#f0f2ff' }}>{plan.name}</h2>
+              <h2 className="text-xl font-bold mb-1" style={{ fontFamily: 'Syne, sans-serif', color: 'var(--ink-900)' }}>{plan.name}</h2>
               <div className="mb-2">
                 <span
                   className="text-4xl font-medium"
-                  style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '-0.04em', color: plan.popular ? '#f59e0b' : '#e8eaf5' }}
+                  style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '-0.04em', color: plan.popular ? 'var(--brand-600)' : 'var(--ink-900)' }}
                 >
                   {plan.price}
                 </span>
-                <span className="text-sm ml-1" style={{ color: '#343a52' }}>{plan.period}</span>
+                <span className="text-sm ml-1 text-ink-400">{plan.period}</span>
               </div>
-              <p className="text-sm" style={{ color: '#343a52' }}>{plan.description}</p>
+              <p className="text-sm text-ink-400">{plan.description}</p>
             </div>
 
             <div className="flex-1 px-6 pb-6 flex flex-col">
@@ -189,11 +185,11 @@ export default function Pricing() {
                 {plan.features.map((feature, i) => (
                   <li key={i} className="flex items-start gap-2">
                     {feature.included ? (
-                      <Check className="w-4 h-4 shrink-0 mt-0.5" style={{ color: plan.popular ? '#f59e0b' : '#10b981' }} />
+                      <Check className="w-4 h-4 shrink-0 mt-0.5" style={{ color: plan.popular ? 'var(--brand-500)' : 'var(--success-500)' }} />
                     ) : (
-                      <X className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#252840' }} />
+                      <X className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--ink-300)' }} />
                     )}
-                    <span className="text-sm" style={{ color: feature.included ? '#6b7290' : '#252840' }}>
+                    <span className="text-sm" style={{ color: feature.included ? 'var(--ink-600)' : 'var(--ink-300)' }}>
                       {feature.name}
                     </span>
                   </li>
@@ -209,7 +205,7 @@ export default function Pricing() {
               </Button>
 
               {!plan.current && (
-                <p className="text-xs text-center mt-2" style={{ color: '#252840' }}>
+                <p className="text-xs text-center mt-2" style={{ color: 'var(--ink-300)' }}>
                   Available after alpha phase
                 </p>
               )}
@@ -220,7 +216,7 @@ export default function Pricing() {
 
       {/* FAQ */}
       <div className="max-w-3xl mx-auto space-y-4">
-        <h2 className="text-lg font-bold text-center" style={{ fontFamily: 'Syne, sans-serif', color: '#f0f2ff' }}>
+        <h2 className="text-lg font-bold text-center" style={{ fontFamily: 'Syne, sans-serif', color: 'var(--ink-900)' }}>
           Frequently Asked Questions
         </h2>
         <div className="space-y-2.5">
@@ -235,9 +231,9 @@ export default function Pricing() {
         <div
           className="rounded-2xl px-6 py-6 text-center"
           style={{
-            background: 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, rgba(6,182,212,0.04) 100%)',
-            border: '1px solid rgba(245,158,11,0.2)',
-            boxShadow: '0 0 40px rgba(245,158,11,0.05)',
+            background: 'linear-gradient(135deg, var(--brand-50) 0%, var(--surface-1) 100%)',
+            border: '1px solid var(--brand-200)',
+            boxShadow: 'none',
             position: 'relative',
             overflow: 'hidden',
           }}
@@ -245,9 +241,9 @@ export default function Pricing() {
           <div style={{ position: 'absolute', top: 0, left: '10%', right: '10%', height: '1px', background: 'linear-gradient(90deg, transparent, #f59e0b, transparent)' }} />
           <div className="flex items-center justify-center gap-2 mb-2">
             <Zap className="w-5 h-5" style={{ color: '#f59e0b' }} />
-            <h3 className="text-base font-bold" style={{ fontFamily: 'Syne, sans-serif', color: '#f0f2ff' }}>🎁 Alpha Tester Benefit</h3>
+            <h3 className="text-base font-bold" style={{ fontFamily: 'Syne, sans-serif', color: 'var(--ink-900)' }}>🎁 Alpha Tester Benefit</h3>
           </div>
-          <p className="text-sm" style={{ color: '#4a5168' }}>
+          <p className="text-sm text-ink-500">
             As an alpha tester, you'll receive a{' '}
             <strong style={{ color: '#f59e0b' }}>lifetime 30% discount</strong> on any paid plan when
             billing launches. Your feedback helps us build a better product!

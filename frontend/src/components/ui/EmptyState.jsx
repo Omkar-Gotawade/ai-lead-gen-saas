@@ -40,17 +40,15 @@ const EmptyState = ({
       : []
 
   return (
-    <Card className={`border-2 border-dashed border-ink-200 ${className}`}>
-      <CardContent className="flex flex-col items-center justify-center py-16 px-6 text-center">
-
+    <div className={`flex flex-col items-center justify-center py-16 px-6 text-center border-2 border-dashed border-ink-100/10 rounded-2xl bg-canvas/30 ${className}`}>
         {/* Icon */}
         <div className="flex justify-center mb-6">
           {icon ? (
-            <div className="p-4 rounded-2xl bg-ink-100">
+            <div className="p-4 rounded-2xl bg-ink-100/10 border border-ink-100/10">
               {renderIcon(icon, 'w-10 h-10 text-ink-400')}
             </div>
           ) : (
-            <div className="p-4 rounded-2xl bg-ink-100">
+            <div className="p-4 rounded-2xl bg-ink-100/10 border border-ink-100/10">
               <svg
                 className="w-10 h-10 text-ink-400"
                 fill="none"
@@ -69,8 +67,8 @@ const EmptyState = ({
         </div>
 
         {/* Text */}
-        <h3 className="text-xl font-semibold text-ink-900 mb-2">{title}</h3>
-        <p className="text-sm text-ink-500 mb-6 max-w-md leading-relaxed">{description}</p>
+        <h3 className="text-xl font-display font-bold text-white mb-2">{title}</h3>
+        <p className="text-sm text-ink-400 mb-6 max-w-md leading-relaxed">{description}</p>
 
         {/* Warning */}
         {warning && (
@@ -89,6 +87,7 @@ const EmptyState = ({
                 onClick={action.onClick}
                 icon={renderIcon(action.icon, 'w-4 h-4')}
                 disabled={action.disabled}
+                className={action.variant === 'primary' ? 'bg-brand-500 hover:bg-brand-400 text-white shadow-glow-sm' : ''}
               >
                 {action.label}
               </Button>
@@ -98,10 +97,9 @@ const EmptyState = ({
 
         {/* Help text */}
         {helpText && (
-          <p className="text-xs text-ink-400 mt-4 max-w-lg leading-relaxed">{helpText}</p>
+          <p className="text-xs text-ink-500 mt-4 max-w-lg leading-relaxed">{helpText}</p>
         )}
-      </CardContent>
-    </Card>
+    </div>
   )
 }
 

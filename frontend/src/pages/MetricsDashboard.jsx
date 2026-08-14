@@ -203,7 +203,7 @@ export default function MetricsDashboard() {
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="bg-surface border border-ink-100 rounded-xl p-5">
+            <div key={i} className="bg-white border border-[var(--border-subtle)] rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="skeleton h-3 w-24 rounded" />
                 <div className="skeleton w-8 h-8 rounded-lg" />
@@ -213,7 +213,7 @@ export default function MetricsDashboard() {
             </div>
           ))}
         </div>
-        <div className="bg-surface border border-ink-100 rounded-xl p-5">
+        <div className="bg-white border border-[var(--border-subtle)] rounded-xl p-5">
           <div className="skeleton h-6 w-40 rounded mb-4" />
           <div className="skeleton h-64 w-full rounded-lg" />
         </div>
@@ -247,40 +247,36 @@ export default function MetricsDashboard() {
 
         {/* Filters */}
         <div
-          className="flex flex-wrap items-end gap-3 rounded-xl px-4 py-3"
-          style={{ background: '#111220', border: '1px solid rgba(255,255,255,0.06)' }}
+          className="flex flex-wrap items-end gap-3 rounded-xl px-4 py-3 bg-white border border-[var(--border-subtle)]"
         >
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium uppercase tracking-wide" style={{ color: '#343a52' }}>From</label>
+            <label className="text-[11px] font-medium uppercase tracking-wide text-ink-500">From</label>
             <input
               type="date"
               value={dateRange.since}
               onChange={(e) => setDateRange({ ...dateRange, since: e.target.value })}
-              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors"
-              style={{ background: '#0d0e18', border: '1px solid rgba(255,255,255,0.07)', color: '#c8cce0' }}
-              onFocus={e => e.target.style.borderColor = '#d97706'}
-              onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.07)'}
+              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors bg-ink-50 border border-[var(--border-subtle)] text-ink-900"
+              onFocus={e => e.target.style.borderColor = 'var(--brand-500)'}
+              onBlur={e => e.target.style.borderColor = 'var(--border-subtle)'}
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium uppercase tracking-wide" style={{ color: '#343a52' }}>To</label>
+            <label className="text-[11px] font-medium uppercase tracking-wide text-ink-500">To</label>
             <input
               type="date"
               value={dateRange.until}
               onChange={(e) => setDateRange({ ...dateRange, until: e.target.value })}
-              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors"
-              style={{ background: '#0d0e18', border: '1px solid rgba(255,255,255,0.07)', color: '#c8cce0' }}
-              onFocus={e => e.target.style.borderColor = '#d97706'}
-              onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.07)'}
+              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors bg-ink-50 border border-[var(--border-subtle)] text-ink-900"
+              onFocus={e => e.target.style.borderColor = 'var(--brand-500)'}
+              onBlur={e => e.target.style.borderColor = 'var(--border-subtle)'}
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium uppercase tracking-wide" style={{ color: '#343a52' }}>Granularity</label>
+            <label className="text-[11px] font-medium uppercase tracking-wide text-ink-500">Granularity</label>
             <select
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors"
-              style={{ background: '#0d0e18', border: '1px solid rgba(255,255,255,0.07)', color: '#c8cce0' }}
+              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors bg-ink-50 border border-[var(--border-subtle)] text-ink-900"
             >
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
@@ -389,8 +385,9 @@ export default function MetricsDashboard() {
           </CardHeader>
           <CardContent>
             {repliedLeads.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-ink-200 p-6 text-sm text-ink-500">
-                No replied leads found for this date range. Once webhooks are working, replies will appear here.
+              <div className="rounded-xl border border-dashed border-ink-100/10 p-6 text-sm text-ink-400 text-center">
+                <MessageSquare className="w-8 h-8 text-ink-200 mx-auto mb-2" />
+                No replied leads found for this date range.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -401,25 +398,25 @@ export default function MetricsDashboard() {
                       <th>Email</th>
                       <th>Campaign</th>
                       <th>Replied At</th>
-                      <th>Status</th>
+                      <th className="text-right">Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {repliedLeads.map((lead) => (
-                      <tr key={`${lead.lead_id}-${lead.reply_message_id || lead.replied_at}`}>
-                        <td className="text-ink-900">
+                      <tr key={`${lead.lead_id}-${lead.reply_message_id || lead.replied_at}`} className="hover:bg-brand-50 transition-colors">
+                        <td className="text-ink-900 font-medium">
                           {lead.first_name} {lead.last_name}
                         </td>
-                        <td className="text-ink-500">{lead.email}</td>
-                        <td className="text-ink-500">
-                          <div className="font-medium text-ink-800">{lead.campaign_name}</div>
-                          {lead.company && <div className="text-xs text-ink-400">{lead.company}</div>}
+                        <td className="text-ink-400">{lead.email}</td>
+                        <td className="text-ink-300">
+                          <div className="font-medium text-ink-200">{lead.campaign_name}</div>
+                          {lead.company && <div className="text-xs text-ink-500 mt-0.5">{lead.company}</div>}
                         </td>
                         <td className="whitespace-nowrap text-ink-400 text-xs">
                           {new Date(lead.replied_at).toLocaleString()}
                         </td>
-                        <td>
-                          <Badge variant="success">replied</Badge>
+                        <td className="text-right">
+                          <Badge variant="success" dot size="xs">replied</Badge>
                         </td>
                       </tr>
                     ))}
@@ -447,7 +444,7 @@ function MetricCard({ title, value, sub, icon: Icon, accent = 'brand' }) {
     <Card>
       <CardContent>
         <div className="flex items-center justify-between mb-3">
-          <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#343a52' }}>{title}</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-ink-500">{title}</p>
           <div
             className="w-8 h-8 rounded-lg flex items-center justify-center"
             style={{ background: c.bg, border: `1px solid ${c.border}` }}
@@ -456,8 +453,7 @@ function MetricCard({ title, value, sub, icon: Icon, accent = 'brand' }) {
           </div>
         </div>
         <p
-          className="text-3xl stat-number"
-          style={{ color: '#f0f2ff' }}
+          className="text-3xl stat-number text-ink-900"
         >
           {typeof value === 'number' ? value.toLocaleString() : '0'}
         </p>

@@ -47,7 +47,15 @@ class Lead(Base):
     is_do_not_contact = Column(Boolean, default=False, nullable=False, index=True)
     dnc_reason = Column(String(255), nullable=True)
     dnc_at = Column(DateTime, nullable=True)
-    
+
+    # Sprint 2: Email enrichment fields
+    email_status = Column(String(50), nullable=True)         # verified|public|likely|risky|invalid|catch_all|unknown
+    email_confidence = Column(String(10), nullable=True)     # "0"–"100" (stored as string for flexibility)
+    email_source = Column(String(100), nullable=True)        # crawled_public|pattern_mx|unknown
+    contact_phone = Column(String(100), nullable=True)       # extracted from website/footer
+    linkedin_profile = Column(String(1000), nullable=True)   # decision maker personal LinkedIn URL
+    last_verified_at = Column(DateTime, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     
     def __repr__(self):
