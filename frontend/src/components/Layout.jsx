@@ -1,7 +1,8 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import CommandPalette from './CommandPalette'
 import {
   Users,
   Search,
@@ -17,20 +18,27 @@ import {
   ChevronDown,
   Sun,
   Moon,
+  Plus,
+  Command,
+  Bell,
+  Sparkles,
+  ExternalLink,
+  ChevronRight
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */
 const mainNav = [
   { name: 'Dashboard',      to: '/dashboard',      icon: LayoutDashboard },
-  { name: 'Leads',          to: '/leads',           icon: Users },
-  { name: 'Discover',       to: '/discover-leads',  icon: Search },
+  { name: 'Leads',          to: '/leads',           icon: Users,          badge: 'Live' },
+  { name: 'Discover',       to: '/discover-leads',  icon: Search,         badge: 'AI' },
   { name: 'Campaigns',      to: '/campaigns',       icon: Mail },
-  { name: 'Deliverability', to: '/deliverability',  icon: ShieldCheck },
+  { name: 'Deliverability', to: '/deliverability',  icon: ShieldCheck,    badge: '99%' },
   { name: 'Mailboxes',      to: '/mailboxes',       icon: Inbox },
   { name: 'Analytics',      to: '/metrics',         icon: BarChart2 },
 ]
 
 const bottomNav = [
+  { name: 'Pricing & Plans', to: '/pricing', icon: Sparkles },
   { name: 'Settings', to: '/settings', icon: Settings },
 ]
 
@@ -40,7 +48,7 @@ function getPageTitle(pathname) {
   const match = allNav.find(
     (item) => pathname === item.to || pathname.startsWith(item.to + '/')
   )
-  return match?.name ?? 'Prosario'
+  return match?.name ?? 'Dashboard'
 }
 
 /* ─── Prosario Logo Mark ────────────────────────────────────── */
@@ -63,7 +71,7 @@ function ProsarioMark({ size = 32 }) {
         style={{
           fontFamily: 'Outfit, system-ui, sans-serif',
           fontWeight: 800,
-          fontSize: Math.round(size * 0.5),
+          fontSize: Math.round(size * 0.52),
           color: '#ffffff',
           letterSpacing: '-0.04em',
           lineHeight: 1,
@@ -83,14 +91,14 @@ function NavItem({ item, isActive, onClick }) {
     <Link
       to={item.to}
       onClick={onClick}
-      className={`group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150 select-none ${
+      className={`group relative flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 select-none ${
         isActive
-          ? 'text-brand-700'
-          : 'text-ink-500 hover:text-ink-800'
+          ? 'text-brand-600 font-semibold'
+          : 'text-ink-500 hover:text-ink-900'
       }`}
       style={
         isActive
-          ? { background: 'rgba(99,91,255,0.08)', boxShadow: 'inset 0 0 0 1px rgba(99,91,255,0.15)' }
+          ? { background: 'rgba(99,91,255,0.08)', boxShadow: 'inset 0 0 0 1px rgba(99,91,255,0.18)' }
           : {}
       }
       onMouseEnter={e => {
@@ -103,10 +111,10 @@ function NavItem({ item, isActive, onClick }) {
       {/* Active brand left rail */}
       {isActive && (
         <span
-          className="absolute left-0 top-[20%] bottom-[20%] w-[2.5px] rounded-r-full"
+          className="absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-full"
           style={{
             background: 'linear-gradient(180deg, #7c6fff, #635bff)',
-            boxShadow: '0 0 8px rgba(99, 91, 255, 0.5)',
+            boxShadow: '0 0 10px rgba(99, 91, 255, 0.6)',
           }}
         />
       )}
@@ -117,10 +125,21 @@ function NavItem({ item, isActive, onClick }) {
           isActive ? 'text-brand-600' : 'text-ink-400 group-hover:text-ink-600'
         }`}
       >
-        <Icon className="w-[15px] h-[15px]" strokeWidth={isActive ? 2 : 1.75} />
+        <Icon className="w-[16px] h-[16px]" strokeWidth={isActive ? 2.2 : 1.75} />
       </span>
 
       <span className="truncate flex-1">{item.name}</span>
+
+      {/* Badge Pill */}
+      {item.badge && (
+        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-tight ${
+          isActive 
+            ? 'bg-brand-500 text-white' 
+            : 'bg-surface-2 text-ink-500 group-hover:bg-surface-3 group-hover:text-ink-700'
+        }`}>
+          {item.badge}
+        </span>
+      )}
     </Link>
   )
 }
@@ -144,12 +163,12 @@ function Sidebar({ onClose }) {
   }
 
   const initial = user?.full_name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || 'U'
-  const displayName = user?.full_name || user?.email || ''
+  const displayName = user?.full_name || user?.email?.split('@')[0] || 'User'
   const email = user?.email || ''
 
   return (
     <aside
-      className="flex flex-col w-60 h-full sidebar-scroll overflow-y-auto"
+      className="flex flex-col w-64 h-full sidebar-scroll overflow-y-auto"
       style={{
         background: 'var(--surface-0)',
         borderRight: '1px solid var(--border-subtle)',
@@ -157,32 +176,37 @@ function Sidebar({ onClose }) {
     >
       {/* Wordmark & Theme Toggle */}
       <div
-        className="flex items-center px-4 h-[58px] shrink-0"
+        className="flex items-center justify-between px-4 h-[64px] shrink-0"
         style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
-        <div className="flex items-center gap-2.5">
+        <Link to="/dashboard" className="flex items-center gap-2.5 group">
           <ProsarioMark size={30} />
-          <span
-            className="font-bold text-[15px] tracking-[-0.02em] text-ink-900"
-            style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
-          >
-            Prosario
-          </span>
-        </div>
+          <div className="flex flex-col">
+            <span
+              className="font-bold text-[16px] tracking-tight text-ink-900 leading-tight"
+              style={{ fontFamily: 'Outfit, system-ui, sans-serif' }}
+            >
+              Prosario
+            </span>
+            <span className="text-[10px] text-brand-600 font-semibold uppercase tracking-wider">
+              Outbound OS
+            </span>
+          </div>
+        </Link>
         
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <button
             onClick={toggleTheme}
             title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="w-8 h-8 flex items-center justify-center rounded-full text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-colors"
+            className="w-8 h-8 flex items-center justify-center rounded-xl text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-all"
           >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
           
           {onClose && (
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-full text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-colors"
+              className="w-8 h-8 flex items-center justify-center rounded-xl text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-colors"
               aria-label="Close navigation"
             >
               <X className="w-4 h-4" />
@@ -192,57 +216,68 @@ function Sidebar({ onClose }) {
       </div>
 
       {/* Main nav */}
-      <nav className="flex-1 px-2 pt-3 pb-2" aria-label="Main navigation">
-        <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
+      <nav className="flex-1 px-3 pt-4 pb-2" aria-label="Main navigation">
+        <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
           Platform
         </p>
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           {mainNav.map((item) => (
             <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
           ))}
         </div>
 
-        <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '12px 0 10px' }} />
+        <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '14px 0 12px' }} />
 
-        <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
-          Account
+        <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
+          Management
         </p>
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           {bottomNav.map((item) => (
             <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
           ))}
         </div>
       </nav>
 
+      {/* Deliverability Health Live Widget */}
+      <div className="px-3 py-2">
+        <div className="p-3 rounded-2xl bg-surface-1 border border-border-subtle text-xs">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[11px] font-semibold text-ink-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Inbox Health
+            </span>
+            <span className="font-mono text-xs font-bold text-emerald-600">99.4%</span>
+          </div>
+          <div className="w-full bg-surface-3 rounded-full h-1.5 overflow-hidden">
+            <div className="bg-emerald-500 h-full rounded-full w-[99%]" />
+          </div>
+        </div>
+      </div>
+
       {/* User footer */}
       <div
-        className="px-2 pb-3 shrink-0 pt-2"
+        className="px-3 pb-4 shrink-0 pt-2"
         style={{ borderTop: '1px solid var(--border-subtle)' }}
       >
         <div className="relative">
           <button
             onClick={() => setUserMenuOpen((v) => !v)}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors duration-150"
-            onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
-            onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-all duration-150 bg-surface-1/60 hover:bg-surface-2 border border-border-subtle"
             aria-expanded={userMenuOpen}
             aria-label="User menu"
           >
             {/* Avatar */}
             <div
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm"
               style={{
-                background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
-                boxShadow: '0 0 0 2px rgba(59, 130, 246, 0.2)',
+                background: 'linear-gradient(135deg, #635bff, #4f46e5)',
               }}
             >
               {initial}
             </div>
             <div className="flex-1 text-left min-w-0">
-              <p className="text-[11px] font-semibold text-ink-900 truncate leading-tight">{displayName}</p>
-              {displayName !== email && (
-                <p className="text-[10px] text-ink-500 truncate leading-tight">{email}</p>
-              )}
+              <p className="text-xs font-bold text-ink-900 truncate leading-tight">{displayName}</p>
+              <p className="text-[10px] text-ink-500 truncate leading-tight">{email}</p>
             </div>
             <ChevronDown
               className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 text-ink-400 ${userMenuOpen ? 'rotate-180' : ''}`}
@@ -253,18 +288,24 @@ function Sidebar({ onClose }) {
             <>
               <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} />
               <div
-                className="absolute bottom-full left-0 right-0 mb-1.5 rounded-xl py-1.5 z-20 animate-scale-in"
-                style={{
-                  background: 'var(--surface-0)',
-                  border: '1px solid var(--border-subtle)',
-                  boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
-                }}
+                className="absolute bottom-full left-0 right-0 mb-2 rounded-2xl p-1.5 z-20 shadow-2xl glass-card border border-border-subtle"
               >
+                <div className="px-3 py-2 border-b border-border-subtle mb-1">
+                  <div className="text-xs font-bold text-ink-900">{displayName}</div>
+                  <div className="text-[10px] text-brand-600 font-semibold">Pro Growth Tier</div>
+                </div>
+                <button
+                  onClick={() => { setUserMenuOpen(false); navigate('/settings'); }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink-700 hover:bg-surface-2 transition-colors rounded-xl font-medium"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  Account Settings
+                </button>
                 <button
                   onClick={handleLogout}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-red-600 hover:bg-red-50 transition-colors rounded-lg mx-1 w-[calc(100%-8px)]"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors rounded-xl font-medium"
                 >
-                  <LogOut className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <LogOut className="w-3.5 h-3.5" />
                   Sign out
                 </button>
               </div>
@@ -279,11 +320,31 @@ function Sidebar({ onClose }) {
 /* ─── Layout ────────────────────────────────────────────────── */
 const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const navigate = useNavigate()
   const location = useLocation()
   const pageTitle = getPageTitle(location.pathname)
 
+  // Global Cmd+K / Ctrl+K listener
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandPaletteOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   return (
     <div className="flex h-screen overflow-hidden bg-surface-1">
+      {/* Global ⌘K Command Palette */}
+      <CommandPalette
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
+
       {/* Accessibility: skip to main content */}
       <a href="#main-content" className="skip-link">
         Skip to content
@@ -304,7 +365,7 @@ const Layout = () => {
         </div>
       )}
       <div
-        className={`fixed inset-y-0 left-0 z-50 md:hidden w-60 transition-transform duration-250 ease-out ${
+        className={`fixed inset-y-0 left-0 z-50 md:hidden w-64 transition-transform duration-250 ease-out ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -313,28 +374,55 @@ const Layout = () => {
 
       {/* Main area */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        {/* Mobile topbar */}
+        
+        {/* Global Desktop & Mobile Topbar */}
         <header
-          className="md:hidden flex items-center gap-3 h-14 px-4 shrink-0 bg-surface-0"
+          className="h-[64px] px-6 shrink-0 bg-surface-0 flex items-center justify-between z-10"
           style={{
             borderBottom: '1px solid var(--border-subtle)',
           }}
         >
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="text-ink-600 hover:text-ink-900 transition-colors"
-            aria-label="Open navigation menu"
-          >
-            <Menu className="w-5 h-5" strokeWidth={1.75} />
-          </button>
-          <div className="flex items-center gap-2">
-            <ProsarioMark size={24} />
-            <span
-              className="text-ink-900 font-bold text-sm"
-              style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
+          {/* Left: Mobile hamburger or Desktop breadcrumbs */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="md:hidden text-ink-600 hover:text-ink-900 transition-colors p-1"
+              aria-label="Open navigation menu"
             >
-              {pageTitle}
-            </span>
+              <Menu className="w-5 h-5" strokeWidth={1.75} />
+            </button>
+            
+            <div className="flex items-center gap-2 text-sm">
+              <span className="font-semibold text-ink-400 hidden sm:inline">Prosario</span>
+              <ChevronRight className="w-3.5 h-3.5 text-ink-300 hidden sm:inline" />
+              <span className="font-display font-bold text-ink-900 text-base">
+                {pageTitle}
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Quick Action Launchpad */}
+          <div className="flex items-center gap-3">
+            {/* Quick search shortcut pill */}
+            <div 
+              onClick={() => setCommandPaletteOpen(true)}
+              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-1 border border-border-subtle text-xs text-ink-500 cursor-pointer hover:border-brand-500 hover:text-brand-600 transition-all select-none group"
+            >
+              <Search className="w-3.5 h-3.5 text-ink-400 group-hover:text-brand-600 transition-colors" />
+              <span>Search leads, pages, actions...</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-surface-3 text-[10px] font-mono font-bold text-ink-500">
+                ⌘K
+              </kbd>
+            </div>
+
+            {/* + New Campaign Button */}
+            <button
+              onClick={() => navigate('/campaigns')}
+              className="btn-primary-glow bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">New Campaign</span>
+            </button>
           </div>
         </header>
 
@@ -354,3 +442,5 @@ const Layout = () => {
 }
 
 export default Layout
+
+

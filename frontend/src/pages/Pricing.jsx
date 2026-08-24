@@ -1,255 +1,255 @@
-import React from 'react'
-import { Check, X, Info, DollarSign, Zap, ChevronDown } from 'lucide-react'
-import { Card, CardContent } from '../components/ui/Card'
-import { Alert, AlertDescription } from '../components/ui/Alert'
+import React, { useState } from 'react'
+import { Check, X, Sparkles, Zap, ChevronDown, ShieldCheck, ArrowRight, HelpCircle } from 'lucide-react'
 import Button from '../components/ui/Button'
 
-const PLANS = [
-  {
-    name: 'Starter',
-    price: '$49',
-    period: '/month',
-    description: 'Perfect for testing and small campaigns',
-    badge: 'ALPHA PRICING',
-    features: [
-      { name: '500 emails/month', included: true },
-      { name: '1 sending domain', included: true },
-      { name: 'AI email generation', included: true },
-      { name: 'Basic deliverability monitoring', included: true },
-      { name: 'CSV lead import', included: true },
-      { name: 'Email support', included: true },
-      { name: 'Multi-user teams', included: false },
-      { name: 'Advanced analytics', included: false },
-      { name: 'API access', included: false },
-    ],
-    cta: 'Current Plan',
-    current: true,
-  },
-  {
-    name: 'Growth',
-    price: '$149',
-    period: '/month',
-    description: 'Scale your outreach safely',
-    badge: 'MOST POPULAR',
-    popular: true,
-    features: [
-      { name: '2,500 emails/month', included: true },
-      { name: '3 sending domains', included: true },
-      { name: 'AI email generation', included: true },
-      { name: 'Advanced deliverability monitoring', included: true },
-      { name: 'CSV lead import', included: true },
-      { name: 'Priority email support', included: true },
-      { name: 'Multi-user teams (3 seats)', included: true },
-      { name: 'Advanced analytics', included: true },
-      { name: 'API access', included: false },
-    ],
-    cta: 'Coming Soon',
-  },
-  {
-    name: 'Enterprise',
-    price: '$499',
-    period: '/month',
-    description: 'For high-volume sending teams',
-    badge: 'BEST VALUE',
-    features: [
-      { name: '10,000 emails/month', included: true },
-      { name: 'Unlimited sending domains', included: true },
-      { name: 'AI email generation', included: true },
-      { name: 'Advanced deliverability monitoring', included: true },
-      { name: 'CSV lead import', included: true },
-      { name: 'Priority phone & email support', included: true },
-      { name: 'Multi-user teams (unlimited)', included: true },
-      { name: 'Advanced analytics', included: true },
-      { name: 'API access', included: true },
-      { name: 'Custom integrations', included: true },
-      { name: 'Dedicated account manager', included: true },
-    ],
-    cta: 'Contact Us',
-  },
-]
-
-const FAQS = [
-  {
-    q: 'When will billing be activated?',
-    a: 'Billing will be enabled when we move from alpha to beta. All alpha testers will receive at least 30 days notice and special early-adopter pricing.',
-  },
-  {
-    q: 'What happens if I exceed my email limit?',
-    a: "We'll send you a warning at 80% usage. If you exceed your limit, you can either upgrade your plan or wait until next month. We'll never auto-charge you.",
-  },
-  {
-    q: 'Can I cancel anytime?',
-    a: "Yes, absolutely. You can cancel at any time and you'll retain access until the end of your billing period. No long-term commitments required.",
-  },
-  {
-    q: 'Do you offer refunds?',
-    a: "Yes, we offer a 14-day money-back guarantee. If you're not satisfied, contact us within 14 days of purchase for a full refund.",
-  },
-  {
-    q: "What's included in email support?",
-    a: 'All plans include email support with response within 24 business hours. Growth and Enterprise plans get priority support with faster response times.',
-  },
-]
-
-function FAQItem({ q, a }) {
-  const [open, setOpen] = React.useState(false)
-  return (
-    <div
-      className="bg-white border border-[var(--border-subtle)] rounded-2xl cursor-pointer transition-all duration-200"
-      onClick={() => setOpen((o) => !o)}
-    >
-      <div className="flex items-center justify-between gap-4 p-5">
-        <h3 className="font-semibold text-sm text-ink-900">{q}</h3>
-        <ChevronDown
-          className={`shrink-0 w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''} text-ink-400`}
-        />
-      </div>
-      {open && (
-        <div className="px-5 pb-5 animate-fade-up">
-          <p className="text-sm leading-relaxed text-ink-500">{a}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function Pricing() {
+  const [isAnnual, setIsAnnual] = useState(true)
+  const [openFaq, setOpenFaq] = useState(null)
+
+  const plans = [
+    {
+      name: 'Starter',
+      price: isAnnual ? '$39' : '$49',
+      period: '/month',
+      billed: isAnnual ? 'Billed annually ($468/yr)' : 'Billed monthly',
+      description: 'Essential outbound infrastructure for early-stage teams & solo founders.',
+      features: [
+        { name: '500 verified emails / month', included: true },
+        { name: '1 sending mailbox connection', included: true },
+        { name: 'AI Hyper-Personalized copywriter', included: true },
+        { name: 'Automated 21-day inbox warmup', included: true },
+        { name: 'DNS Sentinel (SPF/DKIM audit)', included: true },
+        { name: 'Real-time SMTP lead verification', included: true },
+        { name: 'Multi-user team workspace', included: false },
+        { name: 'Dedicated deliverability engineer', included: false },
+      ],
+      cta: 'Current Plan',
+      current: true,
+    },
+    {
+      name: 'Growth',
+      price: isAnnual ? '$119' : '$149',
+      period: '/month',
+      billed: isAnnual ? 'Billed annually ($1,428/yr)' : 'Billed monthly',
+      description: 'High-volume engine for scaling sales teams and fast-growing startups.',
+      badge: 'MOST POPULAR',
+      popular: true,
+      features: [
+        { name: '3,000 verified emails / month', included: true },
+        { name: '5 multi-domain mailboxes with auto-rotation', included: true },
+        { name: 'AI Hyper-Personalized copywriter', included: true },
+        { name: 'Automated 21-day inbox warmup', included: true },
+        { name: 'DNS Sentinel 24/7 SPF/DKIM watch', included: true },
+        { name: 'Real-time SMTP lead verification', included: true },
+        { name: 'Multi-user team workspace (3 seats)', included: true },
+        { name: 'Priority inbox placement monitoring', included: true },
+      ],
+      cta: 'Upgrade to Growth',
+    },
+    {
+      name: 'Enterprise / Scale',
+      price: isAnnual ? '$399' : '$499',
+      period: '/month',
+      billed: isAnnual ? 'Billed annually ($4,788/yr)' : 'Billed monthly',
+      description: 'Dedicated infrastructure for agencies and enterprise revenue orgs.',
+      badge: 'UNLIMITED POWER',
+      features: [
+        { name: '15,000+ verified emails / month', included: true },
+        { name: 'Unlimited sending mailboxes & domains', included: true },
+        { name: 'AI Hyper-Personalized copywriter', included: true },
+        { name: 'White-glove DNS & domain setup', included: true },
+        { name: 'Custom tracking domain with SSL', included: true },
+        { name: 'Unlimited team seats & client portals', included: true },
+        { name: 'Dedicated Deliverability Architect', included: true },
+        { name: 'Custom CRM Webhook & REST API access', included: true },
+      ],
+      cta: 'Contact Sales',
+    },
+  ]
+
+  const faqs = [
+    {
+      q: 'How does mailbox auto-rotation protect my domain reputation?',
+      a: 'Instead of sending 200 emails from a single address, Prosario distributes your campaign evenly across 5 to 50 inboxes (e.g. 30 sends/day each). This mimics natural human behavior and keeps spam scores near zero.',
+    },
+    {
+      q: 'What is the alpha tester discount?',
+      a: 'All alpha accounts locked into our early adopter program receive an automatic lifetime 30% discount on all plans once public billing opens.',
+    },
+    {
+      q: 'Can I cancel or change plans anytime?',
+      a: 'Yes, absolutely. You can upgrade, downgrade, or cancel at any time with zero long-term lock-in or cancellation penalties.',
+    },
+  ]
+
   return (
-    <div className="p-6 space-y-10 max-w-5xl mx-auto">
+    <div className="p-6 md:p-10 space-y-12 max-w-6xl mx-auto animate-in fade-in duration-300">
+      
       {/* Header */}
-      <div className="text-center space-y-3">
-        <div className="flex items-center justify-center gap-2 mb-1">
-          <DollarSign className="w-5 h-5" style={{ color: '#f59e0b' }} />
-          <h1 className="page-title">Simple, Transparent Pricing</h1>
+      <div className="text-center max-w-3xl mx-auto space-y-4">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-50 border border-brand-200 text-xs font-bold text-brand-700">
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Predictable, Transparent Pricing</span>
         </div>
-        <p className="page-subtitle">
-          Choose the plan that fits your needs. Upgrade or downgrade anytime.
+        
+        <h1 className="text-4xl md:text-5xl font-display font-extrabold text-ink-900 tracking-tight">
+          Invest in deliverability. <br/>
+          <span className="text-brand-500">Scale your revenue.</span>
+        </h1>
+        
+        <p className="text-base text-ink-500 font-normal">
+          Every plan includes our automated warmup engine, DNS Sentinel monitoring, and real-time email verification.
         </p>
 
-        <Alert variant="warning" className="max-w-3xl mx-auto text-left">
-          <AlertDescription>
-            <strong>⚠️ Alpha Pricing Notice:</strong> Billing is not active during alpha phase.
-            These prices are for evaluation purposes only and subject to change before public launch.
-            All alpha users will receive special early-adopter pricing when billing goes live.
-          </AlertDescription>
-        </Alert>
+        {/* Monthly / Annual Billing Toggle */}
+        <div className="flex items-center justify-center gap-3 pt-4">
+          <span className={`text-xs font-bold ${!isAnnual ? 'text-ink-900' : 'text-ink-400'}`}>
+            Monthly
+          </span>
+          <button
+            onClick={() => setIsAnnual(!isAnnual)}
+            className="w-12 h-6 rounded-full bg-brand-500 p-1 relative transition-colors focus:outline-none"
+            aria-label="Toggle annual billing"
+          >
+            <div
+              className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                isAnnual ? 'translate-x-6' : 'translate-x-0'
+              }`}
+            />
+          </button>
+          <div className="flex items-center gap-1.5">
+            <span className={`text-xs font-bold ${isAnnual ? 'text-ink-900' : 'text-ink-400'}`}>
+              Annual
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-bold text-[10px] uppercase tracking-wider">
+              Save 20%
+            </span>
+          </div>
+        </div>
       </div>
 
-      {/* Pricing cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {PLANS.map((plan, idx) => (
+      {/* Pricing Cards Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+        {plans.map((plan, idx) => (
           <div
             key={idx}
-            className="relative flex flex-col rounded-2xl transition-all duration-200 hover:-translate-y-1"
-            style={{
-              background: plan.popular ? 'var(--brand-50)' : 'var(--surface-0)',
-              border: plan.popular ? '1px solid var(--brand-300)' : '1px solid var(--border-subtle)',
-              boxShadow: plan.popular ? '0 8px 24px rgba(245,158,11,0.1)' : 'var(--shadow-sm)',
-            }}
+            className={`glass-card rounded-3xl p-8 flex flex-col justify-between relative transition-all duration-300 ${
+              plan.popular 
+                ? 'border-brand-500/40 shadow-2xl lg:-translate-y-2 ring-2 ring-brand-500/20' 
+                : 'border-border-subtle'
+            }`}
           >
-            {/* Popular top edge */}
-            {plan.popular && (
-              <div style={{ position: 'absolute', top: 0, left: '10%', right: '10%', height: '1px', background: 'linear-gradient(90deg, transparent, #f59e0b, transparent)' }} />
-            )}
-
+            {/* Popular Glow / Badge */}
             {plan.badge && (
               <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                <span
-                  className="px-3 py-1 text-[10px] font-bold tracking-widest uppercase rounded-full whitespace-nowrap"
-                  style={plan.popular
-                    ? { background: 'linear-gradient(135deg,#d97706,#f59e0b)', color: 'white' }
-                    : { background: 'var(--surface-1)', color: 'var(--ink-600)', border: '1px solid var(--border-subtle)' }
-                  }
-                >
+                <span className="inline-block px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-brand-500 text-white shadow-md">
                   {plan.badge}
                 </span>
               </div>
             )}
 
-            <div className="text-center pt-10 pb-4 px-6">
-              <h2 className="text-xl font-bold mb-1" style={{ fontFamily: 'Syne, sans-serif', color: 'var(--ink-900)' }}>{plan.name}</h2>
-              <div className="mb-2">
-                <span
-                  className="text-4xl font-medium"
-                  style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '-0.04em', color: plan.popular ? 'var(--brand-600)' : 'var(--ink-900)' }}
-                >
-                  {plan.price}
-                </span>
-                <span className="text-sm ml-1 text-ink-400">{plan.period}</span>
+            <div>
+              <div className="mb-6">
+                <h2 className="text-xl font-display font-bold text-ink-900">{plan.name}</h2>
+                <p className="text-xs text-ink-500 mt-1.5 leading-relaxed">{plan.description}</p>
               </div>
-              <p className="text-sm text-ink-400">{plan.description}</p>
-            </div>
 
-            <div className="flex-1 px-6 pb-6 flex flex-col">
-              <ul className="space-y-2.5 mb-6 flex-1">
-                {plan.features.map((feature, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    {feature.included ? (
-                      <Check className="w-4 h-4 shrink-0 mt-0.5" style={{ color: plan.popular ? 'var(--brand-500)' : 'var(--success-500)' }} />
+              <div className="mb-6 pb-6 border-b border-border-subtle">
+                <div className="flex items-baseline gap-1">
+                  <span className="font-display text-4xl lg:text-5xl font-extrabold text-ink-900 tracking-tight">
+                    {plan.price}
+                  </span>
+                  <span className="text-sm font-medium text-ink-400">{plan.period}</span>
+                </div>
+                <div className="text-[11px] text-ink-400 font-medium mt-1">{plan.billed}</div>
+              </div>
+
+              {/* Features list */}
+              <ul className="space-y-3 mb-8 text-xs">
+                {plan.features.map((feat, fIdx) => (
+                  <li key={fIdx} className="flex items-start gap-2.5">
+                    {feat.included ? (
+                      <div className="w-4 h-4 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <Check className="w-3 h-3 stroke-[2.5]" />
+                      </div>
                     ) : (
-                      <X className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--ink-300)' }} />
+                      <div className="w-4 h-4 rounded-full bg-surface-2 text-ink-300 flex items-center justify-center shrink-0 mt-0.5">
+                        <X className="w-3 h-3" />
+                      </div>
                     )}
-                    <span className="text-sm" style={{ color: feature.included ? 'var(--ink-600)' : 'var(--ink-300)' }}>
-                      {feature.name}
+                    <span className={feat.included ? 'text-ink-800 font-medium' : 'text-ink-400'}>
+                      {feat.name}
                     </span>
                   </li>
                 ))}
               </ul>
+            </div>
 
-              <Button
-                className="w-full"
-                variant={plan.current ? 'secondary' : plan.popular ? 'primary' : 'outline'}
-                disabled
+            <div>
+              <button
+                className={`w-full py-3.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                  plan.popular
+                    ? 'btn-primary-glow bg-brand-500 hover:bg-brand-600 text-white active:scale-[0.98]'
+                    : plan.current
+                    ? 'bg-surface-2 text-ink-700 hover:bg-surface-3 cursor-default'
+                    : 'border border-border-muted hover:bg-surface-2 text-ink-900'
+                }`}
               >
-                {plan.cta}
-              </Button>
-
-              {!plan.current && (
-                <p className="text-xs text-center mt-2" style={{ color: 'var(--ink-300)' }}>
-                  Available after alpha phase
-                </p>
-              )}
+                <span>{plan.cta}</span>
+                {!plan.current && <ArrowRight className="w-3.5 h-3.5" />}
+              </button>
             </div>
           </div>
         ))}
       </div>
 
-      {/* FAQ */}
-      <div className="max-w-3xl mx-auto space-y-4">
-        <h2 className="text-lg font-bold text-center" style={{ fontFamily: 'Syne, sans-serif', color: 'var(--ink-900)' }}>
-          Frequently Asked Questions
-        </h2>
-        <div className="space-y-2.5">
-          {FAQS.map((faq, i) => (
-            <FAQItem key={i} q={faq.q} a={faq.a} />
-          ))}
+      {/* Alpha Tester Guarantee */}
+      <div className="glass-card rounded-3xl p-6 md:p-8 bg-gradient-to-r from-brand-500/10 via-surface-0 to-surface-0 border border-brand-500/20 max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-brand-500 text-white flex items-center justify-center shrink-0 shadow-md">
+            <Zap className="w-6 h-6 fill-current" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-ink-900">Alpha Tester Lifetime Benefit</h3>
+            <p className="text-xs text-ink-500 mt-0.5 leading-relaxed">
+              All early-access users receive a guaranteed lifetime 30% discount on any paid plan upon public launch.
+            </p>
+          </div>
         </div>
+        <span className="px-3.5 py-1.5 rounded-xl bg-surface-0 border border-brand-200 text-brand-700 font-mono text-xs font-bold whitespace-nowrap shadow-sm">
+          CODE: ALPHA30
+        </span>
       </div>
 
-      {/* Trust banner */}
-      <div className="max-w-3xl mx-auto">
-        <div
-          className="rounded-2xl px-6 py-6 text-center"
-          style={{
-            background: 'linear-gradient(135deg, var(--brand-50) 0%, var(--surface-1) 100%)',
-            border: '1px solid var(--brand-200)',
-            boxShadow: 'none',
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          <div style={{ position: 'absolute', top: 0, left: '10%', right: '10%', height: '1px', background: 'linear-gradient(90deg, transparent, #f59e0b, transparent)' }} />
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <Zap className="w-5 h-5" style={{ color: '#f59e0b' }} />
-            <h3 className="text-base font-bold" style={{ fontFamily: 'Syne, sans-serif', color: 'var(--ink-900)' }}>🎁 Alpha Tester Benefit</h3>
-          </div>
-          <p className="text-sm text-ink-500">
-            As an alpha tester, you'll receive a{' '}
-            <strong style={{ color: '#f59e0b' }}>lifetime 30% discount</strong> on any paid plan when
-            billing launches. Your feedback helps us build a better product!
-          </p>
+      {/* FAQs */}
+      <div className="max-w-3xl mx-auto space-y-4 pt-4">
+        <div className="text-center mb-6">
+          <h2 className="text-xl font-display font-bold text-ink-900">Pricing FAQs</h2>
         </div>
+        {faqs.map((faq, i) => (
+          <div
+            key={i}
+            className="glass-card rounded-2xl p-5 cursor-pointer border border-border-subtle select-none"
+            onClick={() => setOpenFaq(openFaq === i ? null : i)}
+          >
+            <div className="flex items-center justify-between text-sm font-bold text-ink-900">
+              <span>{faq.q}</span>
+              <ChevronDown
+                className={`w-4 h-4 text-ink-400 transition-transform ${
+                  openFaq === i ? 'rotate-180 text-brand-600' : ''
+                }`}
+              />
+            </div>
+            {openFaq === i && (
+              <p className="text-xs text-ink-500 mt-3 pt-3 border-t border-border-subtle leading-relaxed font-normal">
+                {faq.a}
+              </p>
+            )}
+          </div>
+        ))}
       </div>
+
     </div>
   )
 }
+

@@ -3,14 +3,11 @@ import {
   Search, MapPin, Briefcase, Globe, Clock,
   CheckCircle, AlertCircle, Loader2, ArrowRight,
   History, Building2, User, ChevronDown, ChevronUp,
-  Zap, Square, Users, Mail, ShieldCheck
+  Zap, Square, Users, Mail, ShieldCheck, CheckCircle2,
+  Sparkles, Layers
 } from "lucide-react"
 import api from "../api/axios"
-import Button from "../components/ui/Button"
-import Input from "../components/ui/Input"
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "../components/ui/Card"
-import Badge from "../components/ui/Badge"
-import { Alert, AlertDescription } from "../components/ui/Alert"
+import { Button, Input, Badge, Alert, EmptyState } from "../components/ui"
 import CompanyCard from "../components/CompanyCard"
 
 // ─── Progress step labels ───────────────────────────────────────────────────
@@ -34,40 +31,37 @@ function ProgressStepIndicator({ currentLabel }) {
         const current = i === active
         return (
           <div key={step.label} className="flex items-start flex-1 min-w-0">
-            <div className="flex flex-col items-center shrink-0" style={{ minWidth: 56 }}>
+            <div className="flex flex-col items-center shrink-0 min-w-[56px]">
               <div
-                className="w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300"
-                style={{
-                  background: done    ? "rgba(245,158,11,0.15)"
-                    : current ? "linear-gradient(135deg,#d97706,#f59e0b)"
-                    : "var(--surface-1)",
-                  border: done    ? "2px solid rgba(245,158,11,0.6)"
-                    : current ? "none"
-                    : "2px solid var(--border-subtle)",
-                }}
+                className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all duration-300 ${
+                  done 
+                    ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30" 
+                    : current 
+                    ? "bg-brand-500 text-white shadow-md" 
+                    : "bg-surface-2 text-ink-400 border border-border-subtle"
+                }`}
               >
                 {done ? (
-                  <CheckCircle className="w-3.5 h-3.5" style={{ color: "#f59e0b" }} />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 ) : current ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
                 ) : (
-                  <StepIcon className="w-3 h-3" style={{ color: "var(--ink-400)" }} />
+                  <StepIcon className="w-3 h-3 text-ink-400" />
                 )}
               </div>
               <span
-                className="text-[9px] mt-1 text-center leading-tight px-0.5"
-                style={{
-                  color: current ? "var(--ink-900)" : done ? "var(--brand-600)" : "var(--ink-400)",
-                  maxWidth: 56,
-                }}
+                className={`text-[9px] mt-1 text-center leading-tight px-0.5 max-w-[56px] font-medium ${
+                  current ? "text-ink-900 font-bold" : done ? "text-emerald-600 font-semibold" : "text-ink-400"
+                }`}
               >
                 {step.label.replace("…", "")}
               </span>
             </div>
             {i < PROGRESS_STEPS.length - 1 && (
               <div
-                className="flex-1 h-px mt-3.5 mx-0.5 transition-all duration-500"
-                style={{ background: done ? "var(--brand-200)" : "var(--border-subtle)" }}
+                className={`flex-1 h-px mt-3.5 mx-0.5 transition-all duration-500 ${
+                  done ? "bg-emerald-500/40" : "bg-border-subtle"
+                }`}
               />
             )}
           </div>
@@ -77,40 +71,21 @@ function ProgressStepIndicator({ currentLabel }) {
   )
 }
 
-// ─── Skeleton card ──────────────────────────────────────────────────────────
 function SkeletonCard() {
   return (
-    <div
-      className="rounded-xl p-5 animate-pulse"
-      style={{ background: "var(--surface-0)", border: "1px solid var(--border-subtle)" }}
-    >
+    <div className="glass-card rounded-3xl p-5 animate-pulse space-y-4">
       <div className="flex items-start gap-4">
-        <div className="w-12 h-12 rounded-lg" style={{ background: "var(--surface-2)" }} />
+        <div className="w-12 h-12 rounded-2xl bg-surface-2" />
         <div className="flex-1 space-y-2">
-          <div className="h-4 rounded w-2/3" style={{ background: "var(--surface-2)" }} />
-          <div className="h-3 rounded w-1/3" style={{ background: "var(--surface-1)" }} />
-          <div className="flex gap-2">
-            <div className="h-5 rounded w-16" style={{ background: "var(--surface-1)" }} />
-            <div className="h-5 rounded w-20" style={{ background: "var(--surface-1)" }} />
-          </div>
-          <div className="h-3 rounded w-full" style={{ background: "var(--surface-1)" }} />
+          <div className="h-4 rounded-lg w-2/3 bg-surface-2" />
+          <div className="h-3 rounded-lg w-1/3 bg-surface-2" />
         </div>
       </div>
-      <div
-        className="mt-4 pt-3 flex items-center gap-3"
-        style={{ borderTop: "1px solid var(--border-subtle)" }}
-      >
-        <div className="w-8 h-8 rounded-full" style={{ background: "var(--surface-2)" }} />
-        <div className="flex-1 space-y-1">
-          <div className="h-3 rounded w-1/3" style={{ background: "var(--surface-2)" }} />
-          <div className="h-3 rounded w-1/4" style={{ background: "var(--surface-1)" }} />
-        </div>
-      </div>
+      <div className="h-10 rounded-2xl bg-surface-2" />
     </div>
   )
 }
 
-// ─── Status helper ──────────────────────────────────────────────────────────
 const statusVariant = (s) =>
   s === "completed" ? "success"
     : s === "failed" ? "destructive"
@@ -118,7 +93,6 @@ const statusVariant = (s) =>
     : s === "running" ? "default"
     : "secondary"
 
-// ─── Main page ──────────────────────────────────────────────────────────────
 export default function DiscoverLeadsPage() {
   const [formData, setFormData] = useState({
     keywords: "", location: "", industry: "", max_results: 25,
@@ -134,7 +108,6 @@ export default function DiscoverLeadsPage() {
   const [savingIds, setSavingIds] = useState(new Set())
   const pollRef = useRef(null)
 
-  // ── Poll job status ────────────────────────────────────────────────────────
   useEffect(() => {
     if (!currentJob) return
     pollRef.current = setInterval(async () => {
@@ -142,7 +115,6 @@ export default function DiscoverLeadsPage() {
         const res = await api.get(`/api/lead-discovery/${currentJob.id}`)
         setJobStatus(res.data)
 
-        // Fetch company cards while running or when newly completed
         const shouldFetchCards = [
           "running", "completed", "pending"
         ].includes(res.data.job.status)
@@ -220,7 +192,6 @@ export default function DiscoverLeadsPage() {
       const res = await api.get(`/api/lead-discovery/${jobId}`)
       setCurrentJob(res.data.job)
       setJobStatus(res.data)
-      // Load company cards for this job
       try {
         const cardRes = await api.get(`/api/lead-discovery/${jobId}/companies`)
         setCompanyCards(cardRes.data || [])
@@ -244,7 +215,6 @@ export default function DiscoverLeadsPage() {
     }
   }
 
-  // Determine progress label from error_message (used as status text during run)
   const progressLabel = jobStatus?.job?.status === "running"
     ? (jobStatus?.job?.error_message || "Searching Companies…")
     : null
@@ -253,67 +223,86 @@ export default function DiscoverLeadsPage() {
   const jobDone = ["completed", "failed", "cancelled"].includes(jobStatus?.job?.status || "")
 
   return (
-    <div className="p-6 space-y-5 max-w-[1400px] mx-auto">
-      <div>
-        <h1 className="page-title">Discover Leads</h1>
-        <p className="page-subtitle mt-0.5">
-          Find companies and decision makers using Keyword Search
-        </p>
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+
+      {/* ── Page Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
+              Autonomous Prospecting
+            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-xs text-ink-400 font-medium">Live Web Crawler</span>
+          </div>
+          <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+            AI Lead Discovery
+          </h1>
+          <p className="text-sm text-ink-500 mt-1">
+            Discover target companies, crawl website intelligence, and extract verified C-level executives automatically.
+          </p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ── Search form ────────────────────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Search className="w-5 h-5 text-blue-600" />
-                Start New Discovery
-              </CardTitle>
-            </CardHeader>
-            <form onSubmit={handleSubmit}>
-              <CardContent className="space-y-4">
-                <Input
-                  label="Search Keywords *"
-                  name="keywords"
-                  value={formData.keywords}
-                  onChange={handleChange}
-                  placeholder='e.g. "AI Marketing Agency" or "Architecture firms India"'
-                  required
-                  icon={<Search className="w-4 h-4" />}
-                />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Input
-                    label="Location (optional)"
-                    name="location"
-                    value={formData.location}
-                    onChange={handleChange}
-                    placeholder="e.g. India, New York, London"
-                    icon={<MapPin className="w-4 h-4" />}
-                  />
-                  <Input
-                    label="Industry (optional)"
-                    name="industry"
-                    value={formData.industry}
-                    onChange={handleChange}
-                    placeholder="e.g. SaaS, Fintech, E-commerce"
-                    icon={<Briefcase className="w-4 h-4" />}
-                  />
-                </div>
+      {/* ── Main Studio Grid ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        
+        {/* Left: Discovery Search Studio (8 Cols) */}
+        <div className="lg:col-span-8 space-y-6">
+          <div className="glass-card rounded-3xl p-6 space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-brand-500/10 text-brand-600 flex items-center justify-center shrink-0">
+                <Search className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display font-bold text-ink-900 text-base">
+                  Launch Company Discovery Query
+                </h3>
+                <p className="text-xs text-ink-400">Search keywords across geographic regions and verticals</p>
+              </div>
+            </div>
 
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input
+                label="Target Search Keywords *"
+                name="keywords"
+                value={formData.keywords}
+                onChange={handleChange}
+                placeholder='e.g. "B2B SaaS companies" or "Architecture firms London"'
+                required
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Target Geographic Location (Optional)"
+                  name="location"
+                  value={formData.location}
+                  onChange={handleChange}
+                  placeholder="e.g. California, London, Singapore"
+                />
+                <Input
+                  label="Industry Vertical (Optional)"
+                  name="industry"
+                  value={formData.industry}
+                  onChange={handleChange}
+                  placeholder="e.g. Fintech, Healthcare, Logistics"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-border-subtle flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="flex items-center gap-1.5 text-sm text-brand-600 hover:text-brand-700 font-medium transition-colors"
+                  className="text-xs text-ink-500 hover:text-brand-600 font-semibold flex items-center gap-1 transition-colors"
                 >
-                  {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  {showAdvanced ? "Hide" : "Show"} advanced filters
+                  {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  {showAdvanced ? "Hide Advanced" : "Advanced Settings"}
                 </button>
 
                 {showAdvanced && (
-                  <div className="pt-1 border-t border-[var(--border-subtle)]">
+                  <div className="w-32">
                     <Input
-                      label="Max Results"
+                      label="Max Accounts"
                       type="number"
                       name="max_results"
                       value={formData.max_results}
@@ -323,17 +312,18 @@ export default function DiscoverLeadsPage() {
                     />
                   </div>
                 )}
-              </CardContent>
-              <CardFooter className="flex flex-col gap-3">
-                <Button type="submit" isLoading={loading} className="w-full" icon={<Zap className="w-4 h-4" />}>
-                  {loading ? "Searching for companies…" : "Find Companies & Decision Makers"}
-                </Button>
-                <p className="text-xs text-ink-400 text-center">
-                  Apify Google Maps → Website Crawl → LinkedIn Decision Maker Discovery
-                </p>
-              </CardFooter>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl bg-brand-500 hover:bg-brand-600 btn-primary-glow text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md active:scale-[0.98] disabled:opacity-50"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+                <span>{loading ? "Searching & Crawling Web..." : "Find Companies & Decision Makers"}</span>
+              </button>
             </form>
-          </Card>
+          </div>
 
           {error && (
             <Alert variant="destructive">
@@ -341,206 +331,119 @@ export default function DiscoverLeadsPage() {
             </Alert>
           )}
 
-          {/* ── Job status card ──────────────────────────────────────── */}
+          {/* ── Live Progress & Results ── */}
           {jobStatus && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span className="flex items-center gap-2">
-                    {isRunning && <Loader2 className="w-4 h-4 animate-spin text-blue-600" />}
-                    {jobStatus.job.status === "completed" && <CheckCircle className="w-4 h-4 text-green-600" />}
-                    {jobStatus.job.status === "failed" && <AlertCircle className="w-4 h-4 text-red-600" />}
-                    {jobStatus.job.status === "cancelled" && <Square className="w-4 h-4 text-ink-400" />}
-                    Discovery Progress
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {isRunning && (
-                      <button
-                        id="stop-discovery-btn"
-                        onClick={handleStop}
-                        disabled={stopping}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-300 text-red-600 bg-red-50 hover:bg-red-100 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-                      >
-                        {stopping
-                          ? <Loader2 className="w-3 h-3 animate-spin" />
-                          : <Square className="w-3 h-3 fill-red-500" />}
-                        {stopping ? "Stopping…" : "Stop"}
-                      </button>
-                    )}
-                    <Badge variant={statusVariant(jobStatus.job.status)} className="capitalize">
-                      {jobStatus.job.status}
-                    </Badge>
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                {/* Stats */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3 rounded-lg" style={{ background: "var(--surface-1)" }}>
-                    <p className="text-xs mb-1" style={{ color: "var(--ink-500)" }}>Companies Found</p>
-                    <p className="font-semibold text-lg" style={{ color: "var(--ink-900)" }}>
-                      {jobStatus.job.domains_found}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-lg" style={{ background: "var(--surface-1)" }}>
-                    <p className="text-xs mb-1" style={{ color: "var(--ink-500)" }}>Websites Read</p>
-                    <p className="font-semibold text-lg" style={{ color: "var(--ink-900)" }}>
-                      {jobStatus.job.domains_crawled}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-lg" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                    <p className="text-xs mb-1" style={{ color: "#10b981" }}>Leads Saved</p>
-                    <p className="font-semibold text-lg" style={{ color: "#10b981" }}>
-                      {jobStatus.job.leads_created}
-                    </p>
-                  </div>
+            <div className="glass-card rounded-3xl p-6 space-y-6">
+              <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+                <div className="flex items-center gap-2.5">
+                  {isRunning && <Loader2 className="w-4 h-4 animate-spin text-brand-600" />}
+                  {jobStatus.job.status === "completed" && <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+                  {jobStatus.job.status === "failed" && <AlertCircle className="w-4 h-4 text-red-500" />}
+                  <h3 className="font-display font-bold text-ink-900 text-sm">
+                    Discovery Pipeline Status
+                  </h3>
                 </div>
 
-                {/* Progress steps (during run) */}
-                {isRunning && progressLabel && (
-                  <div className="pt-2">
-                    <ProgressStepIndicator currentLabel={progressLabel} />
-                  </div>
-                )}
-
-                {/* Progress bar — step-based, not domain-percent based */}
-                {isRunning && (
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs" style={{ color: "var(--ink-500)" }}>
-                      <span>Progress</span>
-                      <span>{progressLabel ? "In progress…" : "Starting…"}</span>
-                    </div>
-                    <div className="w-full rounded-full h-1.5" style={{ background: "var(--surface-2)" }}>
-                      <div
-                        className="h-1.5 rounded-full transition-all duration-700"
-                        style={{
-                          width: (() => {
-                            const label = (progressLabel || "").toLowerCase()
-                            if (label.includes("preparing") || label.includes("saving")) return "95%"
-                            if (label.includes("verif")) return "80%"
-                            if (label.includes("contact")) return "65%"
-                            if (label.includes("decision")) return "45%"
-                            if (label.includes("reading") || label.includes("crawl")) return "30%"
-                            if (label.includes("search") || label.includes("compan")) return "15%"
-                            return "5%"
-                          })(),
-                          background: "linear-gradient(90deg,#7c83fd,#c084fc)",
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Company cards grid — visible while running (progressive) AND after completion */}
-                {companyCards.length > 0 ? (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold" style={{ color: "var(--ink-900)" }}>
-                        Companies ({companyCards.length})
-                      </h3>
-                      {companyCards.length > 0 && (
-                        <div className="flex gap-3 text-xs" style={{ color: "var(--ink-500)" }}>
-                          <span>{companyCards.filter(c => c.decision_maker?.name).length} with DM</span>
-                          {jobDone && (
-                            <>
-                              <span>·</span>
-                              <span style={{ color: "#10b981" }}>{companyCards.filter(c => c.best_email).length} emails found</span>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {companyCards.map((company) => (
-                        <CompanyCard
-                          key={company.id}
-                          company={company}
-                          onSave={handleSaveLead}
-                          saving={savingIds.has(company.id)}
-                          onAddToCampaign={() => window.location.href = '/campaigns'}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : isRunning ? (
-                  /* Skeleton loaders while running and no cards yet */
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
-                  </div>
-                ) : null}
-
-                {jobStatus.job.status === "completed" && jobStatus.job.leads_created > 0 && (
-                  <div className="flex justify-end pt-2">
-                    <Button
-                      variant="success"
-                      onClick={() => (window.location.href = "/leads")}
-                      icon={<ArrowRight className="w-4 h-4" />}
+                <div className="flex items-center gap-2">
+                  {isRunning && (
+                    <button
+                      onClick={handleStop}
+                      disabled={stopping}
+                      className="px-3 py-1 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition-colors"
                     >
-                      View {jobStatus.job.leads_created} Leads
-                    </Button>
+                      {stopping ? "Stopping..." : "Stop Discovery"}
+                    </button>
+                  )}
+                  <span className="px-2.5 py-0.5 rounded-full bg-surface-2 text-ink-700 font-bold text-[10px] uppercase">
+                    {jobStatus.job.status}
+                  </span>
+                </div>
+              </div>
+
+              {/* Progress Step Indicator */}
+              {isRunning && progressLabel && (
+                <div className="pt-1">
+                  <ProgressStepIndicator currentLabel={progressLabel} />
+                </div>
+              )}
+
+              {/* Discovered Cards */}
+              {companyCards.length > 0 ? (
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-ink-500">
+                      Discovered Companies ({companyCards.length})
+                    </h4>
+                    <span className="text-xs text-emerald-600 font-semibold">
+                      {companyCards.filter(c => c.best_email).length} Validated Contacts
+                    </span>
                   </div>
-                )}
-              </CardContent>
-            </Card>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {companyCards.map((company) => (
+                      <CompanyCard
+                        key={company.id}
+                        company={company}
+                        onSave={handleSaveLead}
+                        saving={savingIds.has(company.id)}
+                        onAddToCampaign={() => window.location.href = '/campaigns'}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : isRunning ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
 
-        {/* ── Recent jobs sidebar ──────────────────────────────────── */}
-        <div className="lg:col-span-1">
-          <Card className="h-full sticky top-4">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <History className="w-4 h-4 text-ink-400" />
-                Recent Jobs
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {recentJobs.length === 0 ? (
-                <div className="p-6 text-center text-ink-400 text-sm">
-                  No discovery jobs yet. Start one above!
-                </div>
-              ) : (
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {recentJobs.map((job) => (
-                    <button
-                      key={job.id}
-                      className="w-full text-left p-4 hover:bg-brand-50 transition-colors focus:outline-none"
-                      onClick={() => handleViewJob(job.id)}
-                    >
-                      <div className="flex justify-between items-start mb-1">
-                        <span
-                          className="font-medium text-sm truncate max-w-[130px]"
-                          style={{ color: "var(--ink-900)" }}
-                          title={job.keywords}
-                        >
-                          {job.keywords}
-                        </span>
-                        <Badge variant={statusVariant(job.status)} size="xs" className="capitalize">
-                          {job.status}
-                        </Badge>
-                      </div>
-                      <div className="flex justify-between items-end">
-                        <div className="text-xs" style={{ color: "var(--ink-500)" }}>
-                          <div className="flex items-center gap-1 mb-0.5">
-                            <Clock className="w-3 h-3" />
-                            {new Date(job.created_at).toLocaleDateString()}
-                          </div>
-                          {job.location && (
-                            <div className="truncate max-w-[100px]">{job.location}</div>
-                          )}
-                        </div>
-                        <span className="text-xs font-semibold" style={{ color: "#10b981" }}>
-                          {job.domains_found} companies
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+        {/* Right: Recent Jobs Roster (4 Cols) */}
+        <div className="lg:col-span-4 space-y-6">
+          <div className="glass-card rounded-3xl p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-brand-600" />
+              <h3 className="font-display font-bold text-ink-900 text-sm">
+                Recent Discovery Runs
+              </h3>
+            </div>
+
+            {recentJobs.length === 0 ? (
+              <p className="text-xs text-ink-400 py-6 text-center">
+                No past discovery runs. Launch your first query above!
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {recentJobs.map((job) => (
+                  <button
+                    key={job.id}
+                    onClick={() => handleViewJob(job.id)}
+                    className="w-full text-left p-3.5 rounded-2xl bg-surface-1 hover:bg-surface-2 border border-border-subtle group transition-all"
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <p className="text-xs font-bold text-ink-900 group-hover:text-brand-600 transition-colors truncate max-w-[140px]">
+                        {job.keywords}
+                      </p>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-bold text-[9px] uppercase">
+                        {job.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-ink-400">
+                      <span>{new Date(job.created_at).toLocaleDateString()}</span>
+                      <span className="font-bold text-ink-700">{job.domains_found || 0} Companies</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+
       </div>
+
     </div>
   )
 }
+

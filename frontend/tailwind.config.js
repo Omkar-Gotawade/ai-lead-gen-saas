@@ -17,11 +17,13 @@ export default {
           muted:   '#94a3b8',
         },
         // Surface / canvas
-        canvas:  '#f6f9fc',
+        canvas:  'var(--surface-1)',
         surface: {
-          DEFAULT: '#ffffff',
-          0: '#ffffff',
-          1: '#f8fafc',
+          DEFAULT: 'var(--surface-0)',
+          0: 'var(--surface-0)',
+          1: 'var(--surface-1)',
+          2: 'var(--surface-2)',
+          3: 'var(--surface-3)',
         },
         // Brand accent — Blurple
         brand: {
@@ -43,18 +45,18 @@ export default {
           500: '#00b8ff',
           600: '#0090ff',
         },
-        // Neutral slate
+        // Adaptive neutral text/ink scale
         ink: {
-          50:  '#f6f9fc',
-          100: '#eef2f6',
-          200: '#e2e8f0',
-          300: '#cbd5e1',
-          400: '#94a3b8',
-          500: '#64748b',
-          600: '#475569',
-          700: '#425466',
-          800: '#1e293b',
-          900: '#0a2540',
+          50:  'var(--ink-50)',
+          100: 'var(--ink-100)',
+          200: 'var(--ink-200)',
+          300: 'var(--ink-300)',
+          400: 'var(--ink-400)',
+          500: 'var(--ink-500)',
+          600: 'var(--ink-600)',
+          700: 'var(--ink-700)',
+          800: 'var(--ink-800)',
+          900: 'var(--ink-900)',
         },
         // Status colors
         success: { light: '#d1fae5', DEFAULT: '#10b981', dark: '#065f46' },
@@ -63,9 +65,10 @@ export default {
         info:    { light: '#dbeafe', DEFAULT: '#3b82f6', dark: '#1e40af' },
         // Border colors
         border: {
-          subtle: '#e2e8f0',
-          muted: '#cbd5e1',
-          strong: '#94a3b8'
+          DEFAULT: 'var(--border-subtle)',
+          subtle:  'var(--border-subtle)',
+          muted:   'var(--border-muted)',
+          strong:  'var(--border-active)'
         },
       },
       fontFamily: {

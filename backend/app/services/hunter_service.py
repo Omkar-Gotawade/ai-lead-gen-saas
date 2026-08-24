@@ -1,11 +1,12 @@
-"""Hunter.io email finder service.
+"""Hunter.io email finder + verifier service.
 
 Hunter.io maintains a B2B email database built from public sources on the web.
 
-Domain Search  – finds all known professional emails at a company domain.
-Email Finder   – guesses a specific person's email given name + domain.
+Domain Search  - finds all known professional emails at a company domain.
+Email Finder   - guesses a specific person's email given name + domain.
+Email Verifier - checks if an email is deliverable (SMTP + MX + database).
 
-Free tier  :  25 searches / month
+Free tier  :  25 searches / month + 50 verifications / month
 Paid       :  from $34 / month
 API docs   :  https://hunter.io/api-documentation
 
@@ -27,7 +28,7 @@ _GENERIC_LOCAL_PARTS = frozenset({
 
 
 class HunterService:
-    """Email search via Hunter.io API."""
+    """Email search and verification via Hunter.io API."""
 
     BASE_URL = "https://api.hunter.io/v2"
 
@@ -118,6 +119,63 @@ class HunterService:
         except Exception as exc:
             logger.error("Hunter email finder failed: %s", exc)
             return None
+
+    def verify_email(self, email: str) -> Dict:
+        """Verify whether an email address is deliverable.
+
+        Calls Hunter's /email-verifier endpoint which checks:
+          - Valid format
+          - MX record exists
+          - SMTP connection + mailbox probe
+          - Whether the domain is a catch-all
+
+        Returns a dict:
+            {
+              "result":         "deliverable" | "risky" | "undeliverable" | "unknown",
+              "is_deliverable": bool,
+              "score":          int (0-100),
+              "mx_found":       bool,
+              "smtp_valid":     bool,
+              "catch_all":      bool,
+            }
+        """
+        empty = {
+            "result": "unknown", "is_deliverable": False,
+            "score": 0, "mx_found": False, "smtp_valid": False, "catch_all": False,
+        }
+        if not email or "@" not in email:
+            return empty
+        try:
+            resp = requests.get(
+                f"{self.BASE_URL}/email-verifier",
+                params={"email": email, "api_key": self.api_key},
+                timeout=20,
+            )
+            if resp.status_code == 429:
+                logger.warning("Hunter verify: rate limit hit for %s", email)
+                return empty
+            resp.raise_for_status()
+            data = resp.json().get("data", {}) or {}
+            result    = data.get("result", "unknown")
+            score     = data.get("score") or 0
+            mx        = data.get("mx_records", False)
+            smtp      = data.get("smtp_server", False) and data.get("smtp_check", False)
+            catch_all = data.get("accept_all", False)
+            logger.info(
+                "Hunter verify %s -> %s (score=%s mx=%s smtp=%s catchall=%s)",
+                email, result, score, mx, smtp, catch_all,
+            )
+            return {
+                "result":         result,
+                "is_deliverable": result == "deliverable",
+                "score":          int(score),
+                "mx_found":       bool(mx),
+                "smtp_valid":     bool(smtp),
+                "catch_all":      bool(catch_all),
+            }
+        except Exception as exc:
+            logger.warning("Hunter verify failed for %s: %s", email, exc)
+            return empty
 
     # ──────────────────────────────────────────────
     # Private helpers

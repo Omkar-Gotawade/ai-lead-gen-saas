@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     ZENROWS_API_KEY: str = ""  # Optional: ZenRows key for website scraping
     APIFY_API_TOKEN: str = ""  # Optional: Apify token for LinkedIn/profile enrichment
     HUNTER_API_KEY: str = ""  # Optional: Hunter.io key for business email discovery
+    PDL_API_KEY: str = ""  # Optional: People Data Labs key for decision maker discovery
+    ICYPEAS_API_KEY: str = ""  # Added Icepeas
     ABSTRACT_API_KEY: str = ""  # Optional: Abstract email validation key
     ENRICHMENT_API_KEY: str = ""  # For LinkedIn enrichment (Clearbit/Apollo/Snov)
     ENRICHMENT_PROVIDER: str = "clearbit"  # clearbit, apollo, or snov

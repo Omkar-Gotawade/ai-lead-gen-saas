@@ -44,15 +44,23 @@ class SerpScraper:
         max_results: int = 20
     ) -> List[dict]:
         """Search for companies and return their domains."""
-        # Try SerpAPI first
+        # 1. Try Apify Google Places first (Best for B2B/local businesses, avoids listicles)
+        from app.config import settings
+        apify_token = getattr(settings, "APIFY_API_TOKEN", "")
+        if apify_token:
+            results = self._search_with_apify(keywords, location, industry, max_results)
+            if results:
+                return results
+
+        # 2. Fallback to SerpAPI (Organic Google Search) - Prone to returning articles
         if self.serp_api_key:
             results = self._search_with_serpapi(keywords, location, industry, max_results)
             if results:
                 return results
                 
-        # Fallback to Apify
-        return self._search_with_apify(keywords, location, industry, max_results)
-    
+        # Final Fallback to demo domains
+        return self._get_demo_domains(keywords, industry, max_results)
+
     def _search_with_serpapi(
         self,
         keywords: str,

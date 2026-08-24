@@ -5,31 +5,25 @@ import {
   Lock,
   Save,
   Server,
-  CheckCircle,
+  CheckCircle2,
   AlertCircle,
   Key,
   Shield,
-  Brain
+  Brain,
+  ShieldCheck,
+  Zap,
+  Sparkles
 } from 'lucide-react';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-  CardFooter,
-} from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import PasswordInput from '../components/ui/PasswordInput';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { Tabs, TabList, Tab, TabPanel } from '../components/ui/Tabs';
 import { useToast } from '../context/ToastContext';
 import api from '../api';
 
 const Settings = () => {
   const toast = useToast();
   const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('profile');
 
   // Profile State
   const [profile, setProfile] = useState({ email: '', full_name: '', role: '' });
@@ -134,161 +128,203 @@ const Settings = () => {
     }
   };
 
-  /* ─── Render ────────────────────────────────────────────────── */
   return (
-    <div className="p-6 space-y-5 max-w-[1400px] mx-auto">
-      <div>
-        <h1 className="page-title">Settings</h1>
-        <p className="mt-0.5 text-sm text-ink-500">Manage your account and application preferences</p>
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+
+      {/* ── Page Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
+              System Configuration
+            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-xs text-ink-400 font-medium">Encrypted Vault</span>
+          </div>
+          <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+            Account & Security Settings
+          </h1>
+          <p className="text-sm text-ink-500 mt-1">
+            Manage your workspace credentials, password encryption, and generative AI API keys.
+          </p>
+        </div>
       </div>
 
-      <Tabs defaultTab="profile">
-        <TabList>
-          <Tab id="profile" icon={User}>Profile</Tab>
-          <Tab id="security" icon={Shield}>Security</Tab>
-          <Tab id="ai" icon={Brain}>AI Configuration</Tab>
-        </TabList>
+      {/* ── Tab Bar Navigation ── */}
+      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-surface-1 border border-border-subtle w-fit">
+        {[
+          { id: 'profile', label: 'User Profile', icon: User },
+          { id: 'security', label: 'Security & Auth', icon: ShieldCheck },
+          { id: 'ai', label: 'AI Intelligence LLM', icon: Brain },
+        ].map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+              activeTab === id
+                ? 'bg-surface-0 text-brand-600 shadow-sm border border-border-subtle'
+                : 'text-ink-500 hover:text-ink-900'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
 
-        {/* ── Profile ── */}
-        <TabPanel id="profile" className="pt-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Profile Information</CardTitle>
-              <CardDescription>Update your personal details.</CardDescription>
-            </CardHeader>
-            <form onSubmit={handleProfileUpdate}>
-              <CardContent className="space-y-4">
-                <Input
-                  label="Full Name"
-                  value={profile.full_name}
-                  onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
-                  placeholder="John Doe"
-                />
-                <Input
-                  label="Email Address"
-                  type="email"
-                  value={profile.email}
-                  onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                  disabled
-                  helperText="Email address cannot be changed directly."
-                />
-                <Input
-                  label="Role"
-                  value={profile.role}
-                  disabled
-                  className="bg-ink-50"
-                />
-              </CardContent>
-              <CardFooter>
-                <Button type="submit" isLoading={loading} icon={<Save className="w-4 h-4" />}>
-                  Save Changes
-                </Button>
-              </CardFooter>
-            </form>
-          </Card>
-        </TabPanel>
-
-
-
-        {/* ── Security ── */}
-        <TabPanel id="security" className="pt-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Password</CardTitle>
-              <CardDescription>Change your account password.</CardDescription>
-            </CardHeader>
-            <form onSubmit={handlePasswordChange}>
-              <CardContent className="space-y-4">
-                <PasswordInput
-                  label="Current Password"
-                  value={passwords.current_password}
-                  onChange={(e) => setPasswords({ ...passwords, current_password: e.target.value })}
-                  required
-                />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <PasswordInput
-                    label="New Password"
-                    value={passwords.new_password}
-                    onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
-                    required
-                  />
-                  <PasswordInput
-                    label="Confirm New Password"
-                    value={passwords.confirm_password}
-                    onChange={(e) =>
-                      setPasswords({ ...passwords, confirm_password: e.target.value })
-                    }
-                    required
-                  />
-                </div>
-              </CardContent>
-              <CardFooter>
-                <Button type="submit" isLoading={loading} icon={<Lock className="w-4 h-4" />}>
-                  Update Password
-                </Button>
-              </CardFooter>
-            </form>
-          </Card>
-        </TabPanel>
-
-        {/* ── AI Configuration ── */}
-        <TabPanel id="ai" className="pt-5">
-          <div className="space-y-6">
-            <div
-                className="flex items-start gap-3 px-4 py-3 rounded-xl text-sm bg-amber-50 border border-amber-200"
-              >
-                <Brain className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
-                <p className="text-ink-600">
-                  Configure AI providers for email personalization and content generation. API keys
-                  are encrypted and stored securely.
-                </p>
-              </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>AI Provider Configuration</CardTitle>
-                <CardDescription>Configure API keys for AI-powered email generation.</CardDescription>
-              </CardHeader>
-              <form onSubmit={handleAiConfigSave}>
-                <CardContent className="space-y-4">
-                  <PasswordInput
-                    label="AI API Key"
-                    value={aiConfig.api_key}
-                    onChange={(e) => setAiConfig({ ...aiConfig, api_key: e.target.value })}
-                    placeholder={aiConfig.has_key ? '••••••••' : 'Enter your API key'}
-                    helperText={
-                      aiConfig.has_key
-                        ? '✓ Configured — Leave blank to keep current key'
-                        : 'Enter your Gemini, OpenAI, or Anthropic API key'
-                    }
-                    required={!aiConfig.has_key}
-                  />
-                  <div
-                    className="p-4 rounded-xl bg-ink-50 border border-ink-100"
-                  >
-                    <h4 className="text-sm font-semibold mb-2 text-ink-900">
-                      How API Keys Are Used
-                    </h4>
-                    <ul className="text-sm space-y-1.5 list-none text-ink-600">
-                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />Generate personalized email content based on lead information</li>
-                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />Create follow-up sequences with AI assistance</li>
-                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />Optimize subject lines and email bodies</li>
-                      <li className="flex items-start gap-2"><span className="mt-1.5 w-1 h-1 rounded-full bg-brand-500 shrink-0" />All API keys are encrypted before storage</li>
-                    </ul>
-                  </div>
-                </CardContent>
-                <CardFooter>
-                  <Button type="submit" isLoading={loading} icon={<Save className="w-4 h-4" />}>
-                    Save AI Configuration
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
+      {/* ── Tab 1: Profile ── */}
+      {activeTab === 'profile' && (
+        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl animate-in fade-in duration-200">
+          <div className="flex items-center gap-3 pb-4 border-b border-border-subtle">
+            <div className="w-10 h-10 rounded-2xl bg-brand-500/10 text-brand-600 flex items-center justify-center font-bold">
+              <User className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-bold text-ink-900 text-base">
+                Personal Information
+              </h3>
+              <p className="text-xs text-ink-400">Update your name and primary workspace identity</p>
+            </div>
           </div>
-        </TabPanel>
-      </Tabs>
+
+          <form onSubmit={handleProfileUpdate} className="space-y-4">
+            <Input
+              label="Full Name"
+              value={profile.full_name}
+              onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
+              placeholder="Alex Morgan"
+            />
+            <Input
+              label="Email Address"
+              type="email"
+              value={profile.email}
+              disabled
+              helperText="Managed by account owner. Contact admin to change email."
+            />
+            <Input
+              label="Access Role"
+              value={profile.role?.toUpperCase()}
+              disabled
+            />
+
+            <div className="pt-4 flex justify-end">
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-primary-glow px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{loading ? 'Saving...' : 'Save Profile'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Tab 2: Security ── */}
+      {activeTab === 'security' && (
+        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl animate-in fade-in duration-200">
+          <div className="flex items-center gap-3 pb-4 border-b border-border-subtle">
+            <div className="w-10 h-10 rounded-2xl bg-brand-500/10 text-brand-600 flex items-center justify-center font-bold">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-bold text-ink-900 text-base">
+                Password & Session Security
+              </h3>
+              <p className="text-xs text-ink-400">Ensure your account uses a strong, unique authentication token</p>
+            </div>
+          </div>
+
+          <form onSubmit={handlePasswordChange} className="space-y-4">
+            <PasswordInput
+              label="Current Password"
+              value={passwords.current_password}
+              onChange={(e) => setPasswords({ ...passwords, current_password: e.target.value })}
+              required
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <PasswordInput
+                label="New Password"
+                value={passwords.new_password}
+                onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
+                required
+              />
+              <PasswordInput
+                label="Confirm New Password"
+                value={passwords.confirm_password}
+                onChange={(e) => setPasswords({ ...passwords, confirm_password: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="pt-4 flex justify-end">
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-primary-glow px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md disabled:opacity-50"
+              >
+                <Lock className="w-4 h-4" />
+                <span>{loading ? 'Updating...' : 'Update Password'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Tab 3: AI Config ── */}
+      {activeTab === 'ai' && (
+        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl animate-in fade-in duration-200">
+          <div className="flex items-center gap-3 pb-4 border-b border-border-subtle">
+            <div className="w-10 h-10 rounded-2xl bg-purple-500/10 text-purple-600 flex items-center justify-center font-bold">
+              <Brain className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display font-bold text-ink-900 text-base">
+                Generative AI Integration
+              </h3>
+              <p className="text-xs text-ink-400">Configure your custom Gemini or OpenAI key for sequence generation</p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20 flex items-start gap-3">
+            <Sparkles className="w-4 h-4 text-brand-600 mt-0.5 shrink-0" />
+            <p className="text-xs text-ink-700 leading-relaxed font-medium">
+              API keys are AES-256 encrypted before persistence. They power automatic sequence drafting, lead profile enrichment, and personalized icebreaker generation.
+            </p>
+          </div>
+
+          <form onSubmit={handleAiConfigSave} className="space-y-4">
+            <PasswordInput
+              label="AI API Key (Google Gemini / OpenAI / Anthropic)"
+              value={aiConfig.api_key}
+              onChange={(e) => setAiConfig({ ...aiConfig, api_key: e.target.value })}
+              placeholder={aiConfig.has_key ? '••••••••••••••••••••••••' : 'Enter AI provider key'}
+              helperText={
+                aiConfig.has_key
+                  ? '✓ Active Key Saved — Leave blank to keep current configuration'
+                  : 'Enter your AI developer key to enable live sequence generation'
+              }
+              required={!aiConfig.has_key}
+            />
+
+            <div className="pt-4 flex justify-end">
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-primary-glow px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{loading ? 'Saving...' : 'Save AI Configuration'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
     </div>
   );
 };
 
 export default Settings;
+

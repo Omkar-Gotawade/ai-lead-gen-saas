@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Plus,
@@ -8,20 +9,13 @@ import {
   Calendar,
   Mail,
   ArrowRight,
+  Sparkles,
+  Layers,
+  X
 } from 'lucide-react';
-
 import { useCampaigns } from '../hooks/useCampaigns';
 import { useToast } from '../context/ToastContext';
-
-import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../components/ui/Card';
-import Badge from '../components/ui/Badge';
-import { Alert, AlertDescription, AlertTitle } from '../components/ui/Alert';
-import EmptyState from '../components/ui/EmptyState';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
-import AISequenceBuilder from '../components/AISequenceBuilder';
-import { Sparkles, PenTool } from 'lucide-react';
+import { Button, Input, Badge, EmptyState, ConfirmDialog } from '../components/ui';
 
 function Campaigns() {
   const navigate = useNavigate();
@@ -31,28 +25,20 @@ function Campaigns() {
     loading,
     error,
     hasEmailProvider,
-    warmupStatus,
     setError,
     createNewCampaign,
     removeCampaign,
     toggleCampaignStatus,
   } = useCampaigns();
 
-  /* ── Create form state ────────────────────────────────────── */
   const [newCampaign, setNewCampaign] = useState({ name: '', description: '' });
   const [isCreating, setIsCreating] = useState(false);
-  const [showManualBuilder, setShowManualBuilder] = useState(false);
-  const [showAiBuilder, setShowAiBuilder] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-
-  /* ── Confirm delete dialog state ──────────────────────────── */
-  const [pendingDelete, setPendingDelete] = useState(null); // { id, name }
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  /* ── Handlers ─────────────────────────────────────────────── */
   const handleCreateCampaign = async (e) => {
     e.preventDefault();
-
     if (!hasEmailProvider) {
       setError('Email provider must be configured before creating campaigns');
       return;
@@ -61,23 +47,28 @@ function Campaigns() {
       setError('Campaign name is required');
       return;
     }
-    if (newCampaign.name.trim().length < 3) {
-      setError('Campaign name must be at least 3 characters');
-      return;
-    }
     if (isCreating) return;
 
     try {
       setIsCreating(true);
       setError(null);
-      await createNewCampaign(newCampaign);
-      setNewCampaign({ name: '', description: '' });
-      setShowCreateModal(false);
-      toast.success('Campaign created.', 'Success');
+      const campaign = await createNewCampaign(newCampaign);
+      toast.success('Campaign created! Opening sequence editor...');
+      navigate(`/campaigns/${campaign.id}`);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to create campaign');
+      toast.error(err.response?.data?.detail || 'Failed to create campaign');
     } finally {
       setIsCreating(false);
+    }
+  };
+
+  const handleToggleStatus = async (id, currentStatus) => {
+    const nextStatus = currentStatus === 'active' ? 'paused' : 'active';
+    try {
+      await toggleCampaignStatus(id, nextStatus);
+      toast.success(`Campaign ${nextStatus === 'active' ? 'resumed' : 'paused'}`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to update campaign status');
     }
   };
 
@@ -86,277 +77,253 @@ function Campaigns() {
     setIsDeleting(true);
     try {
       await removeCampaign(pendingDelete.id);
-      toast.success(`"${pendingDelete.name}" deleted.`);
+      toast.success('Campaign deleted successfully');
       setPendingDelete(null);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to delete campaign');
-      setPendingDelete(null);
+      toast.error(err.response?.data?.detail || 'Failed to delete campaign');
     } finally {
       setIsDeleting(false);
     }
   };
 
-  const handleToggleStatus = async (campaign) => {
-    try {
-      await toggleCampaignStatus(campaign);
-      const action = campaign.status === 'active' ? 'paused' : 'activated';
-      toast.success(`Campaign ${action}.`);
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to update campaign status');
-    }
-  };
-
-  /* ── Render ───────────────────────────────────────────────── */
   return (
-    <div className="p-6 space-y-5 max-w-[1400px] mx-auto">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+
+      {/* ── Page Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="page-title">Campaigns</h1>
-          <p className="page-subtitle mt-0.5">Create and manage multi-step email sequences</p>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
+              Outbound Sequences
+            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-xs text-ink-400 font-medium">Smart Dispatch Active</span>
+          </div>
+          <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+            Campaign Automation
+          </h1>
+          <p className="text-sm text-ink-500 mt-1">
+            Design multi-touch personalized cold outreach sequences with automated follow-ups.
+          </p>
         </div>
-        <Button 
-          onClick={() => setShowCreateModal(true)} 
-          icon={<Plus className="w-4 h-4" />}
-          className="bg-brand-500 hover:bg-brand-400 text-white shadow-glow-sm"
+
+        <button
+          onClick={() => {
+            if (!hasEmailProvider) {
+              toast.error('Connect a mailbox before launching a campaign');
+              navigate('/mailboxes');
+              return;
+            }
+            setShowCreateModal(true);
+          }}
+          className="btn-primary-glow px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md self-start sm:self-auto"
         >
-          New Campaign
-        </Button>
+          <Plus className="w-4 h-4" />
+          <span>New Campaign</span>
+        </button>
       </div>
 
-      {/* Alerts */}
-      {!hasEmailProvider && (
-        <Alert variant="destructive">
-          <AlertTitle>Email provider required</AlertTitle>
-          <AlertDescription>
-            Configure your SMTP or email provider in{' '}
-            <Link to="/settings" className="font-semibold underline">Settings</Link>{' '}
-            before creating campaigns.
-          </AlertDescription>
-        </Alert>
-      )}
-      {warmupStatus && warmupStatus.warmup_day < 14 && warmupStatus.usage_percentage > 80 && (
-        <Alert variant="warning">
-          <AlertTitle>Approaching daily limit</AlertTitle>
-          <AlertDescription>
-            {warmupStatus.used_today}/{warmupStatus.daily_limit} emails sent today ({warmupStatus.usage_percentage}%).
-            Pause sends to protect sender reputation.
-          </AlertDescription>
-        </Alert>
-      )}
-      {warmupStatus && warmupStatus.warmup_day < 7 && (
-        <Alert variant="info">
-          <AlertTitle>Warmup in progress — Day {warmupStatus.warmup_day}/21</AlertTitle>
-          <AlertDescription>
-            Recommended limit: <strong>{warmupStatus.daily_limit}</strong> emails today.{' '}
-            <Link to="/deliverability" className="font-semibold underline">View Deliverability →</Link>
-          </AlertDescription>
-        </Alert>
+      {/* ── Error Banner ── */}
+      {error && (
+        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 text-xs font-medium flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="text-red-700 font-bold hover:underline">
+            Dismiss
+          </button>
+        </div>
       )}
 
-      {/* Create Campaign Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div 
-            className="absolute inset-0" 
-            onClick={() => setShowCreateModal(false)}
+      {/* ── Campaigns List ── */}
+      {loading ? (
+        <div className="glass-card rounded-3xl p-12 text-center text-ink-400">
+          Loading outbound sequences...
+        </div>
+      ) : campaigns.length === 0 ? (
+        <div className="glass-card rounded-3xl p-12 text-center">
+          <EmptyState
+            icon={Mail}
+            title="No Campaigns Created Yet"
+            description="Build your first outbound campaign to automate multi-touch outreach sequences with AI personalization."
+            action={{
+              label: 'Create First Campaign',
+              onClick: () => setShowCreateModal(true)
+            }}
           />
-          <div className="relative w-full max-w-lg bg-white border border-[var(--border-subtle)] rounded-2xl shadow-card-lg animate-in slide-in-from-bottom-4 duration-300">
-            <div className="flex items-center justify-between p-5 border-b border-[var(--border-subtle)]">
-              <h2 className="text-lg font-display font-bold text-ink-900">New Campaign</h2>
-              <button 
-                onClick={() => setShowCreateModal(false)}
-                className="text-ink-400 hover:text-ink-900 transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleCreateCampaign}>
-              <div className="p-5 space-y-4">
-                <Input
-                  label="Campaign Name"
-                  placeholder="e.g., Q1 Outreach"
-                  value={newCampaign.name}
-                  onChange={(e) => setNewCampaign({ ...newCampaign, name: e.target.value })}
-                  required
-                />
-                <Input
-                  label="Description (optional)"
-                  placeholder="Brief description of campaign goals"
-                  value={newCampaign.description}
-                  onChange={(e) => setNewCampaign({ ...newCampaign, description: e.target.value })}
-                />
-              </div>
-              <div className="p-5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3 bg-brand-50 rounded-b-2xl">
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  onClick={() => setShowCreateModal(false)}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">
+              All Campaigns ({campaigns.length})
+            </h2>
+            <span className="text-xs text-brand-600 font-semibold">Live Sequence Status</span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4">
+            {campaigns.map((c) => {
+              const isActive = c.status === 'active';
+              return (
+                <div
+                  key={c.id}
+                  className="glass-card rounded-3xl p-6 transition-all hover:border-brand-500/30 flex flex-col md:flex-row md:items-center justify-between gap-6 group"
                 >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  loading={isCreating}
-                  disabled={isCreating || !hasEmailProvider}
-                  icon={<Plus className="w-3.5 h-3.5" />}
-                  className="bg-brand-500 hover:bg-brand-400 text-white shadow-glow-sm"
-                >
-                  {isCreating ? 'Creating…' : 'Create Campaign'}
-                </Button>
-              </div>
-              {!hasEmailProvider && (
-                <div className="px-5 pb-5">
-                  <p className="text-xs text-brand-500 text-center">Configure email provider in Settings first</p>
+                  <div className="flex items-start gap-4 min-w-0">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                      isActive ? 'bg-emerald-500/10 text-emerald-600' : 'bg-surface-2 text-ink-400'
+                    }`}>
+                      <Mail className="w-6 h-6" />
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-3">
+                        <Link
+                          to={`/campaigns/${c.id}`}
+                          className="font-display font-bold text-ink-900 text-lg hover:text-brand-600 transition-colors truncate"
+                        >
+                          {c.name}
+                        </Link>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                          isActive 
+                            ? 'bg-emerald-500/10 text-emerald-600' 
+                            : c.status === 'paused'
+                            ? 'bg-amber-500/10 text-amber-600'
+                            : 'bg-surface-2 text-ink-400'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : c.status === 'paused' ? 'bg-amber-500' : 'bg-ink-400'}`} />
+                          {c.status}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-ink-400 mt-1 line-clamp-1">
+                        {c.description || 'Multi-step outreach sequence with AI personalization.'}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-4 mt-3 text-xs text-ink-400 font-medium">
+                        <span className="flex items-center gap-1">
+                          <Layers className="w-3.5 h-3.5 text-brand-600" />
+                          <span>{c.steps?.length || 0} Steps</span>
+                        </span>
+                        <span>•</span>
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5 text-ink-400" />
+                          <span>Created {new Date(c.created_at).toLocaleDateString()}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                    <button
+                      onClick={() => handleToggleStatus(c.id, c.status)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                        isActive
+                          ? 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20'
+                          : 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20'
+                      }`}
+                    >
+                      {isActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{isActive ? 'Pause' : 'Activate'}</span>
+                    </button>
+
+                    <Link
+                      to={`/campaigns/${c.id}`}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-surface-0 hover:bg-surface-2 border border-border-subtle text-ink-800 flex items-center gap-1.5 transition-all shadow-sm"
+                    >
+                      <span>Edit Sequence</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+
+                    <button
+                      onClick={() => setPendingDelete(c)}
+                      className="p-2 rounded-xl text-ink-400 hover:text-red-600 hover:bg-red-500/10 transition-colors"
+                      title="Delete Campaign"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              )}
-            </form>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Error */}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {/* ── Create Campaign Modal (Portaled directly to document.body for instant popup without scrolling) ── */}
+      {showCreateModal && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/65 backdrop-blur-md transition-opacity"
+            onClick={() => setShowCreateModal(false)}
+          />
+          <div className="relative w-full max-w-lg overflow-hidden rounded-3xl glass-card bg-surface-0 border border-border-subtle shadow-2xl z-10 animate-in zoom-in-95 duration-150">
+            <div className="flex justify-between items-center px-6 py-5 border-b border-border-subtle">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-brand-500/10 text-brand-600 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-display font-bold text-ink-900">
+                    Create New Campaign
+                  </h2>
+                  <p className="text-xs text-ink-400">Launch a multi-touch outreach sequence</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="text-ink-400 hover:text-ink-700 p-1.5 rounded-xl hover:bg-surface-2 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCampaign} className="p-6 space-y-4">
+              <Input
+                label="Campaign Title"
+                placeholder="e.g. Q4 Enterprise SaaS Outreach"
+                value={newCampaign.name}
+                onChange={(e) => setNewCampaign({ ...newCampaign, name: e.target.value })}
+                required
+              />
+              <Input
+                label="Target ICP / Description (optional)"
+                placeholder="Targeting VP of Engineering & CTOs at Series A-B startups"
+                value={newCampaign.description}
+                onChange={(e) => setNewCampaign({ ...newCampaign, description: e.target.value })}
+              />
+
+              <div className="flex gap-3 pt-4 border-t border-border-subtle">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="w-1/3 py-2.5 rounded-xl text-xs font-bold text-ink-700 bg-surface-1 hover:bg-surface-2 border border-border-subtle transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreating || !hasEmailProvider}
+                  className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-brand-500 hover:bg-brand-600 btn-primary-glow transition-all disabled:opacity-50"
+                >
+                  {isCreating ? 'Creating Sequence...' : 'Create Sequence'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
       )}
 
-      {/* Campaigns table / empty state */}
-      <Card className="overflow-hidden">
-        {loading ? (
-          <div className="overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Description</th>
-                  <th>Status</th><th>Control</th>
-                  <th>Created</th><th className="text-right pr-5">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i} className="border-b border-ink-50">
-                    <td className="px-4 py-3"><div className="skeleton h-4 w-32 rounded" /></td>
-                    <td className="px-4 py-3"><div className="skeleton h-4 w-48 rounded" /></td>
-                    <td className="px-4 py-3"><div className="skeleton h-5 w-16 rounded-full" /></td>
-                    <td className="px-4 py-3"><div className="skeleton h-8 w-20 rounded-lg" /></td>
-                    <td className="px-4 py-3"><div className="skeleton h-4 w-24 rounded" /></td>
-                    <td className="px-4 py-3 text-right pr-4"><div className="skeleton h-4 w-20 rounded ml-auto" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : campaigns.length === 0 ? (
-          <EmptyState
-            icon={<Mail />}
-            title="No campaigns yet"
-            description="Create your first email campaign above to start reaching your leads."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Description</th>
-                  <th>Status</th>
-                  <th>Control</th>
-                  <th>Created</th>
-                  <th className="text-right pr-5">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {campaigns.map((campaign) => (
-                  <tr key={campaign.id} className="group hover:bg-brand-50 transition-colors">
-                    <td className="font-medium text-ink-900 group-hover:text-brand-600 transition-colors">
-                      <Link to={`/campaigns/${campaign.id}`} className="hover:underline">
-                        {campaign.name}
-                      </Link>
-                    </td>
-                    <td className="max-w-xs truncate text-ink-300">
-                      {campaign.description || <span className="text-ink-500">—</span>}
-                    </td>
-                    <td>
-                      <Badge
-                        variant={
-                          campaign.status === 'active' ? 'success'
-                            : campaign.status === 'paused' ? 'warning'
-                            : campaign.status === 'completed' ? 'info'
-                            : 'default'
-                        }
-                        dot
-                        size="xs"
-                        className="capitalize"
-                      >
-                        {campaign.status}
-                      </Badge>
-                    </td>
-                    <td>
-                      {campaign.status === 'draft' || campaign.status === 'paused' ? (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() => handleToggleStatus(campaign)}
-                          icon={<Play className="w-3 h-3" />}
-                        >
-                          Activate
-                        </Button>
-                      ) : campaign.status === 'active' ? (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() => handleToggleStatus(campaign)}
-                          icon={<Pause className="w-3 h-3" />}
-                        >
-                          Pause
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-ink-500">—</span>
-                      )}
-                    </td>
-                    <td className="text-xs text-ink-400">
-                      {new Date(campaign.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="text-right pr-4">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          onClick={() => navigate(`/campaigns/${campaign.id}`)}
-                          className="text-brand-500 hover:text-brand-400 hover:bg-brand-500/10"
-                        >
-                          Edit
-                          <ArrowRight className="w-3 h-3 ml-1" />
-                        </Button>
-                        <button
-                          onClick={() => setPendingDelete({ id: campaign.id, name: campaign.name })}
-                          className="p-1.5 rounded-md transition-colors text-ink-400 hover:text-danger hover:bg-danger/10"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* Confirm delete dialog */}
+      {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!pendingDelete}
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}
         title="Delete Campaign"
-        message={`Are you sure you want to delete "${pendingDelete?.name}"? This cannot be undone.`}
+        description={`Are you sure you want to delete "${pendingDelete?.name}"? All schedule steps and history will be permanently deleted.`}
         confirmLabel="Delete"
-        variant="danger"
-        loading={isDeleting}
+        variant="destructive"
+        isLoading={isDeleting}
       />
     </div>
   );

@@ -464,68 +464,52 @@ async def get_user_warmup_status(
 @router.get("/score")
 async def get_score(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> Dict:
     """
     Get deliverability score and recommendations for current organization.
     Score is 0-100 based on bounce rate, spam rate, and reply rate.
     """
-    org_id = current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="User not associated with organization")
-    
-    return get_deliverability_score(db, org_id)
+    return get_deliverability_score(db, current_user.id)
 
 
 @router.get("/risky-leads")
 async def get_risky(
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ):
     """
     Get list of leads that may harm deliverability.
     Includes bounced, spam complaints, and do_not_contact leads.
     """
-    org_id = current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="User not associated with organization")
-    
-    risky = get_risky_leads(db, org_id, limit)
+    risky = get_risky_leads(db, current_user.id, limit)
     return {"risky_leads": risky, "total": len(risky)}
 
 
 @router.get("/best-times")
 async def get_best_times(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> Dict:
     """
     Analyze historical reply data to suggest best sending times.
     Returns hour-of-day and day-of-week statistics.
     """
-    org_id = current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="User not associated with organization")
-    
-    return get_best_sending_times(db, org_id)
+    return get_best_sending_times(db, current_user.id)
 
 
 @router.get("/health-metrics")
 async def get_health_metrics(
     days: int = 30,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> Dict:
     """
     Get detailed health metrics for specified time period.
     """
-    org_id = current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="User not associated with organization")
-    
-    bounce_rate = calculate_bounce_rate(db, org_id, days)
-    spam_rate = calculate_spam_complaint_rate(db, org_id, days)
+    bounce_rate = calculate_bounce_rate(db, current_user.id, days)
+    spam_rate = calculate_spam_complaint_rate(db, current_user.id, days)
     
     return {
         "period_days": days,
@@ -538,7 +522,7 @@ async def get_health_metrics(
 @router.post("/check-dns", response_model=DNSCheckResponse)
 async def check_dns(
     request: DNSCheckRequest,
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> DNSCheckResponse:
     """
     Check DNS records (SPF, DKIM, DMARC, MX) for a domain.
@@ -566,7 +550,7 @@ async def check_dns(
 async def create_warmup_domain(
     request: EmailWarmupDomainCreate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ):
     """
     Create a new email warmup schedule for a domain.
@@ -574,9 +558,7 @@ async def create_warmup_domain(
     This starts tracking warm-up for a domain, beginning with 10 emails/day
     and gradually increasing the daily limit.
     """
-    org_id = request.org_id or current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="Organization ID required")
+    org_id = request.org_id or current_user.id
     
     try:
         # Check if domain already exists for this org
@@ -623,17 +605,13 @@ async def create_warmup_domain(
 @router.get("/warmup-domains", response_model=List[EmailWarmupDomainResponse])
 async def list_warmup_domains(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ):
     """
     List all email warmup domains for the current organization.
     """
-    org_id = current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="Organization ID required")
-    
     warmup_domains = db.query(EmailWarmupDomain).filter(
-        EmailWarmupDomain.org_id == org_id
+        EmailWarmupDomain.org_id == current_user.id
     ).all()
     
     return warmup_domains
@@ -643,19 +621,15 @@ async def list_warmup_domains(
 async def get_warmup_status(
     domain: str,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ):
     """
     Get the current warmup status for a specific domain.
     
     Returns current warmup day, daily limits, and progress information.
     """
-    org_id = current_user.get("org_id")
-    if not org_id:
-        raise HTTPException(status_code=400, detail="Organization ID required")
-    
     warmup_domain = db.query(EmailWarmupDomain).filter(
-        EmailWarmupDomain.org_id == org_id,
+        EmailWarmupDomain.org_id == current_user.id,
         EmailWarmupDomain.domain == domain
     ).first()
     

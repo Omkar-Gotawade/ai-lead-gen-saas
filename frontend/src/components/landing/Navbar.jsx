@@ -38,9 +38,9 @@ export default function Navbar() {
 
         {/* Desktop Nav */}
         <div className="hidden md:flex items-center gap-8">
-          <a href="#product" className="text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors">Product</a>
-          <a href="#solutions" className="text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors">Solutions</a>
-          <a href="#pricing" className="text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors">Pricing</a>
+          <a href="#product" className="text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors">Features</a>
+          <a href="#comparison" className="text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors">Why Prosario</a>
+          <a href="#faq" className="text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors">FAQ</a>
           <div className="w-px h-5 bg-border-muted"></div>
           <button 
             onClick={toggleTheme} 

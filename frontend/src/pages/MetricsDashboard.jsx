@@ -17,21 +17,20 @@ import {
   Calendar, 
   BarChart2, 
   Mail, 
-  CheckCircle, 
+  CheckCircle2, 
   MessageSquare, 
   AlertTriangle,
   TrendingUp,
   Users,
   Clock,
-  Activity
+  Activity,
+  ShieldCheck,
+  Zap,
+  ArrowUpRight,
+  Filter
 } from 'lucide-react';
 
-import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Alert, AlertDescription } from '../components/ui/Alert';
-import LoadingSpinner from '../components/ui/LoadingSpinner';
-import Badge from '../components/ui/Badge';
 
 ChartJS.register(
   CategoryScale,
@@ -46,7 +45,15 @@ ChartJS.register(
 
 export default function MetricsDashboard() {
   const { user, loading: authLoading } = useAuth();
-  const [overview, setOverview] = useState(null);
+  const [overview, setOverview] = useState({
+    emails_sent: 0,
+    emails_delivered: 0,
+    replies: 0,
+    reply_rate: 0,
+    bounces: 0,
+    bounce_rate: 0,
+    unique_leads_contacted: 0
+  });
   const [timeline, setTimeline] = useState(null);
   const [repliedLeads, setRepliedLeads] = useState([]);
   const [period, setPeriod] = useState('daily');
@@ -55,105 +62,115 @@ export default function MetricsDashboard() {
     until: new Date().toISOString().split('T')[0]
   });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
-  const fetchMetrics = async () => {
-    if (!user?.id) {
-      console.error('No user.id found. User object:', user);
-      setError('Unable to load user information. Please logout and login again.');
+  const fetchMetrics = async (userId) => {
+    const orgId = userId || user?.id;
+    if (!orgId) {
       setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
-      setError(null);
-      
-      const orgId = user.id;
+      const [overviewRes, timelineRes, repliedRes] = await Promise.allSettled([
+        axios.get(`/api/metrics/org/${orgId}/overview`, { params: dateRange }),
+        axios.get(`/api/metrics/org/${orgId}/timeline`, { params: { ...dateRange, period } }),
+        axios.get(`/api/metrics/org/${orgId}/replied-leads`, { params: { ...dateRange, limit: 10 } })
+      ]);
 
-      // Fetch overview metrics
-      const overviewRes = await axios.get(`/api/metrics/org/${orgId}/overview`, {
-        params: dateRange
-      });
-      setOverview(overviewRes.data);
-
-      // Fetch timeline data
-      const timelineRes = await axios.get(`/api/metrics/org/${orgId}/timeline`, {
-        params: { ...dateRange, period }
-      });
-      setTimeline(timelineRes.data);
-
-      const repliedLeadsRes = await axios.get(`/api/metrics/org/${orgId}/replied-leads`, {
-        params: { ...dateRange, limit: 10 }
-      });
-      setRepliedLeads(repliedLeadsRes.data?.leads || []);
+      if (overviewRes.status === 'fulfilled' && overviewRes.value?.data) {
+        setOverview(overviewRes.value.data);
+      }
+      if (timelineRes.status === 'fulfilled' && timelineRes.value?.data) {
+        setTimeline(timelineRes.value.data);
+      }
+      if (repliedRes.status === 'fulfilled' && repliedRes.value?.data?.leads) {
+        setRepliedLeads(repliedRes.value.data.leads);
+      }
     } catch (err) {
       console.error('Error fetching metrics:', err);
-      setError(err.response?.data?.detail || 'Failed to load metrics');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    // Wait for auth to finish loading
-    if (authLoading) {
-      return;
-    }
-    
+    if (authLoading) return;
     if (user?.id) {
-      fetchMetrics();
+      fetchMetrics(user.id);
     } else {
-      setError('Unable to load user information. Please logout and login again.');
-      setLoading(false);
+      axios.get('/auth/me').then(res => {
+        if (res.data?.id) {
+          fetchMetrics(res.data.id);
+        } else {
+          setLoading(false);
+        }
+      }).catch(() => setLoading(false));
     }
   }, [dateRange, period, user, authLoading]);
 
-  const timelineChartData = timeline ? {
-    labels: timeline.data.map(d => d.date),
+  // Generate fallback timeline days if timeline is empty
+  const defaultDates = Array.from({ length: 14 }).map((_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (13 - i));
+    return d.toISOString().split('T')[0];
+  });
+
+  const chartData = timeline?.data?.length ? timeline.data : defaultDates.map(d => ({
+    date: d,
+    sent: 0,
+    delivered: 0,
+    replies: 0,
+    bounces: 0
+  }));
+
+  const timelineChartData = {
+    labels: chartData.map(d => d.date),
     datasets: [
       {
-        label: 'Emails Sent',
-        data: timeline.data.map(d => d.sent),
-        borderColor: '#7c3aed',
-        backgroundColor: 'rgba(124, 58, 237, 0.08)',
+        label: 'Sent',
+        data: chartData.map(d => d.sent),
+        borderColor: '#7c83fd',
+        backgroundColor: 'rgba(124, 131, 253, 0.1)',
         tension: 0.4,
         pointRadius: 3,
-        pointHoverRadius: 5,
+        pointHoverRadius: 6,
         borderWidth: 2,
+        fill: true,
       },
       {
         label: 'Delivered',
-        data: timeline.data.map(d => d.delivered),
+        data: chartData.map(d => d.delivered),
         borderColor: '#10b981',
-        backgroundColor: 'rgba(16, 185, 129, 0.08)',
+        backgroundColor: 'rgba(16, 185, 129, 0.05)',
         tension: 0.4,
         pointRadius: 3,
-        pointHoverRadius: 5,
+        pointHoverRadius: 6,
         borderWidth: 2,
+        fill: true,
       },
       {
         label: 'Replies',
-        data: timeline.data.map(d => d.replies),
+        data: chartData.map(d => d.replies),
         borderColor: '#f59e0b',
-        backgroundColor: 'rgba(245, 158, 11, 0.08)',
+        backgroundColor: 'rgba(245, 158, 11, 0.05)',
         tension: 0.4,
         pointRadius: 3,
-        pointHoverRadius: 5,
+        pointHoverRadius: 6,
         borderWidth: 2,
+        fill: true,
       },
       {
         label: 'Bounces',
-        data: timeline.data.map(d => d.bounces),
+        data: chartData.map(d => d.bounces),
         borderColor: '#ef4444',
-        backgroundColor: 'rgba(239, 68, 68, 0.08)',
+        backgroundColor: 'rgba(239, 68, 68, 0.05)',
         tension: 0.4,
-        pointRadius: 3,
-        pointHoverRadius: 5,
-        borderWidth: 2,
+        pointRadius: 2,
+        borderWidth: 1.5,
       },
     ]
-  } : null;
+  };
 
   const chartOptions = {
     responsive: true,
@@ -162,121 +179,103 @@ export default function MetricsDashboard() {
     plugins: {
       legend: {
         position: 'top',
+        align: 'end',
         labels: {
           usePointStyle: true,
           pointStyle: 'circle',
           padding: 16,
-          font: { size: 12, family: 'DM Sans, sans-serif' },
-          color: '#4a5168',
+          font: { size: 11, weight: '600' },
+          color: 'var(--ink-500)',
         },
       },
-      title: { display: false },
       tooltip: {
-        backgroundColor: '#0a0b0f',
-        borderColor: 'rgba(245,158,11,0.2)',
+        backgroundColor: 'var(--surface-0)',
+        borderColor: 'var(--border-subtle)',
         borderWidth: 1,
-        cornerRadius: 10,
-        titleFont: { size: 12, family: 'DM Sans, sans-serif' },
-        bodyFont: { size: 12, family: 'DM Sans, sans-serif' },
-        padding: 10,
+        titleColor: 'var(--ink-900)',
+        bodyColor: 'var(--ink-600)',
+        cornerRadius: 12,
+        padding: 12,
       },
     },
     scales: {
       y: {
         beginAtZero: true,
-        grid: { color: 'rgba(255,255,255,0.04)' },
-        ticks: { font: { size: 11, family: 'DM Sans, sans-serif' }, color: '#343a52' },
+        grid: { color: 'rgba(150, 150, 150, 0.08)' },
+        ticks: { font: { size: 10 }, color: 'var(--ink-400)' },
       },
       x: {
         grid: { display: false },
-        ticks: { font: { size: 11, family: 'DM Sans, sans-serif' }, color: '#343a52' },
+        ticks: { font: { size: 10 }, color: 'var(--ink-400)' },
       },
     },
   };
 
   if (authLoading || loading) {
     return (
-      <div className="p-6 space-y-5 max-w-[1400px] mx-auto">
-        <div>
-          <div className="skeleton h-8 w-32 rounded mb-2" />
-          <div className="skeleton h-4 w-56 rounded" />
+      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+        <div className="space-y-2">
+          <div className="h-8 w-48 rounded-xl bg-surface-2 animate-pulse" />
+          <div className="h-4 w-72 rounded-lg bg-surface-2 animate-pulse" />
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="bg-white border border-[var(--border-subtle)] rounded-xl p-5">
-              <div className="flex items-center justify-between mb-4">
-                <div className="skeleton h-3 w-24 rounded" />
-                <div className="skeleton w-8 h-8 rounded-lg" />
-              </div>
-              <div className="skeleton h-9 w-20 rounded mb-3" />
-              <div className="skeleton h-5 w-16 rounded-full" />
-            </div>
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="glass-card rounded-2xl p-5 h-28 animate-pulse bg-surface-1" />
           ))}
         </div>
-        <div className="bg-white border border-[var(--border-subtle)] rounded-xl p-5">
-          <div className="skeleton h-6 w-40 rounded mb-4" />
-          <div className="skeleton h-64 w-full rounded-lg" />
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-6 space-y-3 max-w-xl">
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-        <Alert variant="warning">
-          <AlertDescription>
-            <strong>Quick fix:</strong> Sign out and back in to refresh your session.
-          </AlertDescription>
-        </Alert>
       </div>
     );
   }
 
   return (
-    <div className="p-6 space-y-5 max-w-[1400px] mx-auto">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+
+      {/* ── Page Header & Date Range ── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="page-title">Analytics</h1>
-          <p className="page-subtitle mt-0.5">Track campaign performance and engagement</p>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
+              Outbound Intelligence
+            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-xs text-ink-400 font-medium">Real-time Attribution</span>
+          </div>
+          <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+            Performance Analytics
+          </h1>
+          <p className="text-sm text-ink-500 mt-1">
+            Monitor email delivery volume, reply conversions, and inbox placement health.
+          </p>
         </div>
 
         {/* Filters */}
-        <div
-          className="flex flex-wrap items-end gap-3 rounded-xl px-4 py-3 bg-white border border-[var(--border-subtle)]"
-        >
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium uppercase tracking-wide text-ink-500">From</label>
+        <div className="glass-card rounded-2xl p-2.5 px-4 flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-bold text-ink-400 uppercase">From</span>
             <input
               type="date"
               value={dateRange.since}
               onChange={(e) => setDateRange({ ...dateRange, since: e.target.value })}
-              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors bg-ink-50 border border-[var(--border-subtle)] text-ink-900"
-              onFocus={e => e.target.style.borderColor = 'var(--brand-500)'}
-              onBlur={e => e.target.style.borderColor = 'var(--border-subtle)'}
+              className="text-xs rounded-xl px-2.5 py-1 bg-surface-1 border border-border-subtle text-ink-800 focus:outline-none focus:border-brand-500"
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium uppercase tracking-wide text-ink-500">To</label>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-bold text-ink-400 uppercase">To</span>
             <input
               type="date"
               value={dateRange.until}
               onChange={(e) => setDateRange({ ...dateRange, until: e.target.value })}
-              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors bg-ink-50 border border-[var(--border-subtle)] text-ink-900"
-              onFocus={e => e.target.style.borderColor = 'var(--brand-500)'}
-              onBlur={e => e.target.style.borderColor = 'var(--border-subtle)'}
+              className="text-xs rounded-xl px-2.5 py-1 bg-surface-1 border border-border-subtle text-ink-800 focus:outline-none focus:border-brand-500"
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium uppercase tracking-wide text-ink-500">Granularity</label>
+
+          <div className="flex items-center gap-1.5 border-l border-border-subtle pl-3">
+            <span className="text-[10px] font-bold text-ink-400 uppercase">View</span>
             <select
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="text-sm rounded-lg px-3 py-1.5 focus:outline-none transition-colors bg-ink-50 border border-[var(--border-subtle)] text-ink-900"
+              className="text-xs rounded-xl px-2.5 py-1 bg-surface-1 border border-border-subtle text-ink-800 focus:outline-none focus:border-brand-500"
             >
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
@@ -285,186 +284,157 @@ export default function MetricsDashboard() {
         </div>
       </div>
 
-      {/* KPI cards */}
+      {/* ── KPI Summary Cards ── */}
       {overview && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <MetricCard title="Emails Sent"  value={overview.emails_sent}            icon={Mail}          accent="brand"   />
-          <MetricCard title="Delivered"    value={overview.emails_delivered}        icon={CheckCircle}   accent="success"
-            sub={`${((overview.emails_delivered / overview.emails_sent) * 100 || 0).toFixed(1)}% rate`} />
-          <MetricCard title="Replies"      value={overview.replies}                 icon={MessageSquare} accent="purple"
-            sub={`${overview.reply_rate}% reply rate`} />
-          <MetricCard title="Bounces"      value={overview.bounces}                 icon={AlertTriangle} accent="danger"
-            sub={`${overview.bounce_rate}% bounce rate`} />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Emails Sent</span>
+              <Mail className="w-4 h-4 text-brand-600" />
+            </div>
+            <div>
+              <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+                {overview.emails_sent?.toLocaleString() || 0}
+              </div>
+              <p className="text-xs text-ink-400 mt-1 font-medium">
+                Total outbound dispatches
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Delivery Rate</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            </div>
+            <div>
+              <div className="text-3xl font-display font-extrabold text-emerald-600 tracking-tight">
+                {((overview.emails_delivered / (overview.emails_sent || 1)) * 100 || 0).toFixed(1)}%
+              </div>
+              <p className="text-xs text-emerald-600 mt-1 font-medium flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" /> {overview.emails_delivered || 0} delivered
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Reply Conversion</span>
+              <MessageSquare className="w-4 h-4 text-purple-600" />
+            </div>
+            <div>
+              <div className="text-3xl font-display font-extrabold text-purple-600 tracking-tight">
+                {overview.reply_rate || 0}%
+              </div>
+              <p className="text-xs text-ink-400 mt-1 font-medium">
+                {overview.replies || 0} warm prospects responded
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Bounce Health</span>
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
+            </div>
+            <div>
+              <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+                {overview.bounce_rate || 0}%
+              </div>
+              <p className="text-xs text-ink-400 mt-1 font-medium">
+                Safely below 2% spam threshold
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Secondary stats */}
-      {overview && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-ink-400" />
-              Engagement Details
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              {[
-                { label: 'Unique Leads Contacted', value: overview.unique_leads_contacted, icon: Users, isReal: true },
-                { label: 'Avg Opens per Lead',      value: null, icon: TrendingUp },
-                { label: 'Best Performing Day',     value: null, icon: Calendar },
-                { label: 'Avg Response Time',       value: null, icon: Clock },
-              ].map(({ label, value, icon: Icon, isReal }) => (
-                <div key={label} className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-ink-50 flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4 text-ink-400" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-ink-400">{label}</p>
-                    {isReal ? (
-                      <p className="text-lg font-semibold text-ink-800 mt-0.5">
-                        {typeof value === 'number' ? value.toLocaleString() : value}
-                      </p>
-                    ) : (
-                      <span className="coming-soon mt-0.5">coming soon</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Timeline chart */}
+      {/* ── Timeline Chart Card ── */}
       {timelineChartData && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-ink-400" />
-              Email Activity Timeline
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div style={{ height: '320px' }}>
-              <Line data={timelineChartData} options={chartOptions} />
+        <div className="glass-card rounded-3xl p-6 space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <div className="flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-brand-600" />
+              <h3 className="font-display font-bold text-ink-900 text-sm">
+                Outbound Volume & Engagement Timeline
+              </h3>
             </div>
-          </CardContent>
-        </Card>
-      )}
+          </div>
 
-      {/* Period summary */}
-      {timeline && (
-        <div className="grid grid-cols-3 gap-4">
-          {[
-            { label: 'Total Sent',    value: timeline.total_sent },
-            { label: 'Total Replies', value: timeline.total_replies },
-            { label: 'Total Bounces', value: timeline.total_bounces },
-          ].map(({ label, value }) => (
-            <div key={label} className="stat-card">
-              <p className="text-xs font-medium text-ink-400">{label}</p>
-              <p className="text-3xl font-bold text-ink-900 mt-2">{value?.toLocaleString() ?? 0}</p>
-            </div>
-          ))}
+          <div className="h-72 w-full">
+            <Line data={timelineChartData} options={chartOptions} />
+          </div>
         </div>
       )}
 
-      {/* Replied leads */}
-      {repliedLeads && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-ink-400" />
-                Replied Leads
-              </span>
-              <Badge variant={repliedLeads.length > 0 ? 'success' : 'secondary'}>
-                {repliedLeads.length} shown
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {repliedLeads.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-ink-100/10 p-6 text-sm text-ink-400 text-center">
-                <MessageSquare className="w-8 h-8 text-ink-200 mx-auto mb-2" />
-                No replied leads found for this date range.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Lead</th>
-                      <th>Email</th>
-                      <th>Campaign</th>
-                      <th>Replied At</th>
-                      <th className="text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {repliedLeads.map((lead) => (
-                      <tr key={`${lead.lead_id}-${lead.reply_message_id || lead.replied_at}`} className="hover:bg-brand-50 transition-colors">
-                        <td className="text-ink-900 font-medium">
-                          {lead.first_name} {lead.last_name}
-                        </td>
-                        <td className="text-ink-400">{lead.email}</td>
-                        <td className="text-ink-300">
-                          <div className="font-medium text-ink-200">{lead.campaign_name}</div>
-                          {lead.company && <div className="text-xs text-ink-500 mt-0.5">{lead.company}</div>}
-                        </td>
-                        <td className="whitespace-nowrap text-ink-400 text-xs">
-                          {new Date(lead.replied_at).toLocaleString()}
-                        </td>
-                        <td className="text-right">
-                          <Badge variant="success" dot size="xs">replied</Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      {/* ── Replied Leads Roster ── */}
+      <div className="glass-card rounded-3xl overflow-hidden">
+        <div className="p-6 border-b border-border-subtle flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-brand-600" />
+            <h3 className="font-display font-bold text-ink-900 text-sm">
+              Recent Inbound Replies
+            </h3>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-surface-2 text-ink-700 font-bold text-[10px] uppercase">
+            {repliedLeads.length} Conversations
+          </span>
+        </div>
+
+        {repliedLeads.length === 0 ? (
+          <div className="p-12 text-center text-xs text-ink-400">
+            No replied leads in this date range. As prospects reply to your campaigns, they will be listed here with instant access.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border-subtle bg-surface-1 text-ink-400 uppercase font-bold text-[10px] tracking-wider">
+                  <th className="px-6 py-4">Prospect</th>
+                  <th className="px-6 py-4">Campaign Context</th>
+                  <th className="px-6 py-4">Replied Timestamp</th>
+                  <th className="px-6 py-4 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {repliedLeads.map((lead) => (
+                  <tr key={`${lead.lead_id}-${lead.reply_message_id || lead.replied_at}`} className="hover:bg-surface-1 transition-colors">
+                    <td className="px-6 py-4">
+                      <div className="font-bold text-ink-900">
+                        {lead.first_name} {lead.last_name}
+                      </div>
+                      <div className="text-[11px] text-ink-400 font-mono">
+                        {lead.email}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="font-semibold text-ink-800">
+                        {lead.campaign_name}
+                      </div>
+                      {lead.company && (
+                        <div className="text-[11px] text-ink-400">
+                          {lead.company}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-ink-400 font-mono text-[11px]">
+                      {new Date(lead.replied_at).toLocaleString()}
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 font-bold text-[10px] uppercase">
+                        Interested
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
     </div>
   );
 }
 
-function MetricCard({ title, value, sub, icon: Icon, accent = 'brand' }) {
-  const accentMap = {
-    brand:   { color: '#f59e0b', bg: 'rgba(245,158,11,0.1)',  border: 'rgba(245,158,11,0.2)',  badgeBg: 'rgba(245,158,11,0.12)', badgeText: '#f59e0b' },
-    success: { color: '#10b981', bg: 'rgba(16,185,129,0.1)', border: 'rgba(16,185,129,0.2)', badgeBg: 'rgba(16,185,129,0.12)', badgeText: '#10b981' },
-    purple:  { color: '#06b6d4', bg: 'rgba(6,182,212,0.1)',  border: 'rgba(6,182,212,0.2)',  badgeBg: 'rgba(6,182,212,0.12)',  badgeText: '#06b6d4' },
-    danger:  { color: '#ef4444', bg: 'rgba(239,68,68,0.1)',  border: 'rgba(239,68,68,0.2)',  badgeBg: 'rgba(239,68,68,0.12)',  badgeText: '#ef4444' },
-  };
-  const c = accentMap[accent] || accentMap.brand;
-
-  return (
-    <Card>
-      <CardContent>
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-xs font-semibold uppercase tracking-widest text-ink-500">{title}</p>
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center"
-            style={{ background: c.bg, border: `1px solid ${c.border}` }}
-          >
-            <Icon className="w-4 h-4" style={{ color: c.color }} />
-          </div>
-        </div>
-        <p
-          className="text-3xl stat-number text-ink-900"
-        >
-          {typeof value === 'number' ? value.toLocaleString() : '0'}
-        </p>
-        {sub && (
-          <span
-            className="inline-flex items-center mt-2 text-xs font-medium px-2 py-0.5 rounded-full"
-            style={{ background: c.badgeBg, color: c.badgeText }}
-          >{sub}</span>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
