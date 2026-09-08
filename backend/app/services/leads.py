@@ -24,7 +24,7 @@ class LeadService:
         """
         self.db = db
     
-    def get_leads(self, page: int = 1, page_size: int = 50, org_id: Optional[UUID] = None) -> LeadListResponse:
+    def get_leads(self, page: int = 1, page_size: int = 50, org_id: Optional[UUID] = None, search: Optional[str] = None) -> LeadListResponse:
         """
         Get paginated list of leads for an organization.
 
@@ -32,6 +32,7 @@ class LeadService:
             page: Page number (1-indexed)
             page_size: Number of leads per page
             org_id: Organization/User ID to filter leads
+            search: Optional search term
 
         Returns:
             LeadListResponse: Paginated lead data
@@ -43,6 +44,18 @@ class LeadService:
         query = self.db.query(Lead)
         if org_id:
             query = query.filter(Lead.org_id == org_id)
+            
+        if search:
+            from sqlalchemy import or_
+            search_term = f"%{search.lower()}%"
+            query = query.filter(
+                or_(
+                    func.lower(Lead.full_name).like(search_term),
+                    func.lower(Lead.email).like(search_term),
+                    func.lower(Lead.company).like(search_term),
+                    func.lower(Lead.title).like(search_term)
+                )
+            )
 
         # Get total count
         total = query.count()

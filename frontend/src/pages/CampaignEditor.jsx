@@ -148,16 +148,18 @@ function CampaignEditor() {
 
     try {
       if (editingStep) {
-        await updateSequenceStep(campaignId, editingStep.id, stepForm);
+        await updateSequenceStep(editingStep.id, stepForm);
         toast.success('Step updated successfully');
       } else {
-        await createSequenceStep(campaignId, stepForm);
+        await createSequenceStep({ ...stepForm, campaign_id: campaignId });
         toast.success('Step added to sequence');
       }
       setEditingStep(null);
       await fetchCampaignData();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to save step');
+      const detail = err.response?.data?.detail;
+      const errMsg = typeof detail === 'string' ? detail : (Array.isArray(detail) ? detail[0]?.msg : 'Failed to save step');
+      toast.error(errMsg || 'Failed to save step');
     }
   };
 

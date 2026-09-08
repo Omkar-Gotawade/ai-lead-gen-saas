@@ -595,13 +595,17 @@ Let me know if you'd like to connect!
 Best,
 Alex
 
-GOOD EMAIL (write like this):
+GOOD EMAIL (write like this - note how natural and casual it is):
 Hi John,
 Saw TCS recently partnered with NVIDIA to build an industrial metaverse center.
-At that scale, coordinating outbound across a growing sales team gets messy fast.
-We help teams find and contact the right leads without spending hours manually.
+At that scale, coordinating logistics across a growing team gets messy fast.
+We help companies automate their supply chain data so you aren't doing manual data entry.
 Worth a quick chat?
 Omkar
+
+CRITICAL RULE: The GOOD EMAIL above is just an example of the casual TONE and FORMAT. \
+You MUST pitch the actual product described in your EMAIL CONTEXT: "{product_description}". \
+DO NOT copy the product pitched in the GOOD EMAIL example.
 
 OUTPUT ONLY THE EMAIL BODY — no subject line, no JSON, no explanation. \
 Start with "Hi {first_name}," and end with just your first name on its own line.

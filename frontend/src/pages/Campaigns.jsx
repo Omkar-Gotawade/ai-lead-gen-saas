@@ -62,10 +62,10 @@ function Campaigns() {
     }
   };
 
-  const handleToggleStatus = async (id, currentStatus) => {
-    const nextStatus = currentStatus === 'active' ? 'paused' : 'active';
+  const handleToggleStatus = async (campaign) => {
+    const nextStatus = campaign.status === 'active' ? 'paused' : 'active';
     try {
-      await toggleCampaignStatus(id, nextStatus);
+      await toggleCampaignStatus(campaign);
       toast.success(`Campaign ${nextStatus === 'active' ? 'resumed' : 'paused'}`);
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to update campaign status');
@@ -215,7 +215,7 @@ function Campaigns() {
                   {/* Actions */}
                   <div className="flex items-center gap-2 self-end md:self-center shrink-0">
                     <button
-                      onClick={() => handleToggleStatus(c.id, c.status)}
+                      onClick={() => handleToggleStatus(c)}
                       className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
                         isActive
                           ? 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20'

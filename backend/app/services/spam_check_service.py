@@ -147,7 +147,7 @@ def analyze_email(
     body_lower = body.lower()
     issues: List[str] = []
 
-    spam_hits = [word for word in SPAM_WORDS if word in body_lower]
+    spam_hits = [word for word in SPAM_WORDS if re.search(rf"\b{word}\b", body_lower)]
     if spam_hits:
         issues.append(f"Spam keywords detected: {', '.join(spam_hits)}")
 

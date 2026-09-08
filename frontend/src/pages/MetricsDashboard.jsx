@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -45,6 +46,7 @@ ChartJS.register(
 
 export default function MetricsDashboard() {
   const { user, loading: authLoading } = useAuth();
+  const { isDark } = useTheme();
   const [overview, setOverview] = useState({
     emails_sent: 0,
     emails_delivered: 0,
@@ -185,15 +187,15 @@ export default function MetricsDashboard() {
           pointStyle: 'circle',
           padding: 16,
           font: { size: 11, weight: '600' },
-          color: 'var(--ink-500)',
+          color: isDark ? '#94a3b8' : '#64748b',
         },
       },
       tooltip: {
-        backgroundColor: 'var(--surface-0)',
-        borderColor: 'var(--border-subtle)',
+        backgroundColor: isDark ? '#151d30' : '#ffffff',
+        borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#e2e8f0',
         borderWidth: 1,
-        titleColor: 'var(--ink-900)',
-        bodyColor: 'var(--ink-600)',
+        titleColor: isDark ? '#ffffff' : '#0a2540',
+        bodyColor: isDark ? '#cbd5e1' : '#475569',
         cornerRadius: 12,
         padding: 12,
       },
@@ -201,12 +203,12 @@ export default function MetricsDashboard() {
     scales: {
       y: {
         beginAtZero: true,
-        grid: { color: 'rgba(150, 150, 150, 0.08)' },
-        ticks: { font: { size: 10 }, color: 'var(--ink-400)' },
+        grid: { color: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' },
+        ticks: { font: { size: 10 }, color: isDark ? '#64748b' : '#94a3b8' },
       },
       x: {
         grid: { display: false },
-        ticks: { font: { size: 10 }, color: 'var(--ink-400)' },
+        ticks: { font: { size: 10 }, color: isDark ? '#64748b' : '#94a3b8' },
       },
     },
   };

@@ -62,15 +62,15 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
 
   return createPortal(
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[1000] p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
-        <div className="px-6 py-4 border-b border-gray-200">
+      <div className="bg-surface-0 rounded-lg shadow-xl max-w-md w-full border border-border-subtle">
+        <div className="px-6 py-4 border-b border-border-subtle">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-gray-900">
+            <h2 className="text-xl font-semibold text-ink-900">
               Add to Campaign
             </h2>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600"
+              className="text-ink-500 hover:text-ink-700 transition-colors"
             >
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -81,29 +81,29 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
 
         <form onSubmit={handleSubmit} className="p-6">
           {error && (
-            <div className="mb-4 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded">
+            <div className="mb-4 bg-danger-light border border-danger-light text-danger-dark px-4 py-3 rounded">
               {error}
             </div>
           )}
 
           <div className="mb-4">
-            <p className="text-sm text-gray-600 mb-4">
+            <p className="text-sm text-ink-600 mb-4">
               Selected leads: <strong>{selectedLeadIds.length}</strong>
             </p>
 
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-ink-700 mb-2">
               Select Campaign
             </label>
             
             {campaigns.length === 0 ? (
-              <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 px-4 py-3 rounded">
+              <div className="bg-warning-light border border-warning-light text-warning-dark px-4 py-3 rounded">
                 <p className="text-sm">No campaigns available. Create a campaign first.</p>
               </div>
             ) : (
               <select
                 value={selectedCampaignId}
                 onChange={(e) => setSelectedCampaignId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white"
+                className="w-full px-3 py-2 border border-border-muted rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 text-ink-900 bg-canvas transition-colors"
                 required
               >
                 <option value="">Choose a campaign...</option>
@@ -120,14 +120,14 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
+              className="px-4 py-2 border border-border-muted text-ink-700 rounded-md hover:bg-surface-2 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading || campaigns.length === 0}
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-brand-500 text-white rounded-md hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {loading ? 'Adding...' : 'Add to Campaign'}
             </button>

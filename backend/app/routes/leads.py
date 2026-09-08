@@ -1,7 +1,7 @@
 """Lead management routes."""
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from uuid import UUID
 from ..database import get_db
 from ..schemas.lead import LeadCreate, LeadUpdate, LeadResponse, LeadListResponse
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/leads", tags=["Leads"])
 async def list_leads(
     page: int = 1,
     page_size: int = 50,
+    search: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -27,6 +28,7 @@ async def list_leads(
     Args:
         page: Page number (default: 1)
         page_size: Number of leads per page (default: 50)
+        search: Optional search term
         db: Database session
         current_user: Authenticated user
 
@@ -34,7 +36,7 @@ async def list_leads(
         LeadListResponse: Paginated list of leads
     """
     lead_service = LeadService(db)
-    result = lead_service.get_leads(page=page, page_size=page_size, org_id=current_user.id)
+    result = lead_service.get_leads(page=page, page_size=page_size, org_id=current_user.id, search=search)
     return result
 
 

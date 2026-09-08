@@ -199,14 +199,14 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
   };
 
   return createPortal(
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[1000] p-4">
-      <div className="bg-surface border border-white/10 rounded-lg shadow-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[1000] p-4">
+      <div className="bg-surface-0 border border-border-subtle rounded-lg shadow-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
         <div className="p-6">
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-white">Email Composer</h2>
+            <h2 className="text-2xl font-bold text-ink-900">Email Composer</h2>
             <button
               onClick={onClose}
-              className="text-ink-400 hover:text-white transition-colors"
+              className="text-ink-500 hover:text-ink-900 transition-colors"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -216,27 +216,27 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             {/* Lead Info */}
-            <div className="bg-canvas border border-white/5 p-4 rounded-lg">
-              <h3 className="font-semibold text-white mb-3">Lead Information</h3>
-              <div className="space-y-2 text-sm text-ink-300">
-                <p><span className="font-medium text-ink-400">Name:</span> <span className="text-white">{lead.first_name} {lead.last_name}</span></p>
-                <p><span className="font-medium text-ink-400">Email:</span> <span className="text-white">{lead.email}</span></p>
-                {lead.title && <p><span className="font-medium text-ink-400">Title:</span> <span className="text-white">{lead.title}</span></p>}
-                {lead.company && <p><span className="font-medium text-ink-400">Company:</span> <span className="text-white">{lead.company}</span></p>}
-                {lead.industry && <p><span className="font-medium text-ink-400">Industry:</span> <span className="text-white">{lead.industry}</span></p>}
+            <div className="bg-surface-1 border border-border-subtle p-4 rounded-lg">
+              <h3 className="font-semibold text-ink-900 mb-3">Lead Information</h3>
+              <div className="space-y-2 text-sm text-ink-600">
+                <p><span className="font-medium text-ink-700">Name:</span> <span className="text-ink-900">{lead.first_name} {lead.last_name}</span></p>
+                <p><span className="font-medium text-ink-700">Email:</span> <span className="text-ink-900">{lead.email}</span></p>
+                {lead.title && <p><span className="font-medium text-ink-700">Title:</span> <span className="text-ink-900">{lead.title}</span></p>}
+                {lead.company && <p><span className="font-medium text-ink-700">Company:</span> <span className="text-ink-900">{lead.company}</span></p>}
+                {lead.industry && <p><span className="font-medium text-ink-700">Industry:</span> <span className="text-ink-900">{lead.industry}</span></p>}
               </div>
             </div>
 
             {/* Generation Options */}
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-ink-300 mb-1">
+                <label className="block text-sm font-medium text-ink-700 mb-1">
                   Tone
                 </label>
                 <select
                   value={tone}
                   onChange={(e) => setTone(e.target.value)}
-                  className="w-full px-3 py-2 bg-canvas border border-white/10 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
+                  className="w-full px-3 py-2 bg-surface-1 border border-border-subtle rounded-md text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
                 >
                   <option value="professional">Professional</option>
                   <option value="friendly">Friendly</option>
@@ -246,7 +246,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-ink-300 mb-1">
+                <label className="block text-sm font-medium text-ink-700 mb-1">
                   Goal
                 </label>
                 <input
@@ -254,12 +254,12 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
                   value={goal}
                   onChange={(e) => setGoal(e.target.value)}
                   placeholder="e.g., book a demo, get a reply"
-                  className="w-full px-3 py-2 bg-canvas border border-white/10 rounded-md text-white placeholder-ink-600 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
+                  className="w-full px-3 py-2 bg-surface-1 border border-border-subtle rounded-md text-ink-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-ink-300 mb-1">
+                <label className="block text-sm font-medium text-ink-700 mb-1">
                   Product Description
                 </label>
                 <textarea
@@ -267,7 +267,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
                   onChange={(e) => setProductDescription(e.target.value)}
                   placeholder="Brief description of your product or service"
                   rows={3}
-                  className="w-full px-3 py-2 bg-canvas border border-white/10 rounded-md text-white placeholder-ink-600 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
+                  className="w-full px-3 py-2 bg-surface-1 border border-border-subtle rounded-md text-ink-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
                 />
               </div>
 
@@ -301,7 +301,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
                 <button
                   onClick={handleGenerate}
                   disabled={loadingGenerate}
-                  className="w-full border border-white/10 text-white py-2 px-3 rounded-md hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm transition-colors"
+                  className="w-full border border-border-subtle text-ink-900 py-2 px-3 rounded-md hover:bg-surface-1 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" />
                   Regenerate
@@ -336,7 +336,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
           {/* Email Preview/Edit */}
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-ink-300 mb-1">
+              <label className="block text-sm font-medium text-ink-700 mb-1">
                 Subject
               </label>
               <input
@@ -344,12 +344,12 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Email subject line"
-                className="w-full px-3 py-2 bg-canvas border border-white/10 rounded-md text-white placeholder-ink-600 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
+                className="w-full px-3 py-2 bg-surface-1 border border-border-subtle rounded-md text-ink-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-ink-300 mb-1">
+              <label className="block text-sm font-medium text-ink-700 mb-1">
                 Body
               </label>
               <textarea
@@ -357,7 +357,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="Email body text"
                 rows={12}
-                className="w-full px-3 py-2 bg-canvas border border-white/10 rounded-md text-white placeholder-ink-600 focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm transition-colors"
+                className="w-full px-3 py-2 bg-surface-1 border border-border-subtle rounded-md text-ink-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono text-sm transition-colors"
               />
             </div>
           </div>
@@ -366,7 +366,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
           <div className="flex justify-end space-x-3 mt-6">
             <button
               onClick={onClose}
-              className="px-4 py-2 border border-white/10 rounded-md text-ink-300 hover:text-white hover:bg-white/5 transition-colors"
+              className="px-4 py-2 border border-border-subtle rounded-md text-ink-600 hover:text-ink-900 hover:bg-surface-1 transition-colors"
             >
               Cancel
             </button>
@@ -380,7 +380,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
             <button
               onClick={handleSave}
               disabled={!subject || !body}
-              className="px-4 py-2 bg-white text-black font-semibold rounded-md hover:bg-ink-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="px-4 py-2 bg-surface-2 text-ink-900 font-semibold rounded-md border border-border-muted hover:bg-surface-3 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Save Draft
             </button>

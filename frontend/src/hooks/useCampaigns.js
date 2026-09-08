@@ -62,8 +62,9 @@ export function useCampaigns() {
   /* ── CRUD ─────────────────────────────────────────────────── */
 
   const createNewCampaign = useCallback(async (payload) => {
-    await createCampaign({ ...payload, status: 'draft' })
+    const campaign = await createCampaign({ ...payload, status: 'draft' })
     await fetchCampaigns()
+    return campaign
   }, [fetchCampaigns])
 
   const removeCampaign = useCallback(async (campaignId) => {

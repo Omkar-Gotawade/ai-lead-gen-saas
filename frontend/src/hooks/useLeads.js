@@ -9,7 +9,7 @@ import { getEmailProvider } from '../api/email'
  * @param {number} [pageSize=50]
  * @returns lead state + action handlers
  */
-export function useLeads(initialPage = 1, pageSize = 50) {
+export function useLeads(initialPage = 1, pageSize = 50, searchQuery = '') {
   const [leads, setLeads] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(initialPage)
@@ -22,7 +22,7 @@ export function useLeads(initialPage = 1, pageSize = 50) {
     setLoading(true)
     setError('')
     try {
-      const response = await leadsAPI.getLeads(page, pageSize)
+      const response = await leadsAPI.getLeads(page, pageSize, searchQuery)
       setLeads(response.data.leads)
       setTotal(response.data.total)
     } catch {
@@ -30,7 +30,7 @@ export function useLeads(initialPage = 1, pageSize = 50) {
     } finally {
       setLoading(false)
     }
-  }, [page, pageSize])
+  }, [page, pageSize, searchQuery])
 
   const checkEmailProvider = useCallback(async () => {
     try {
@@ -40,6 +40,10 @@ export function useLeads(initialPage = 1, pageSize = 50) {
       setEmailProviderConfigured(false)
     }
   }, [])
+
+  useEffect(() => {
+    setPage(1)
+  }, [searchQuery])
 
   useEffect(() => {
     fetchLeads()

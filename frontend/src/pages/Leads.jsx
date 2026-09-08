@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Plus,
   Upload,
@@ -26,6 +26,7 @@ import { useToast } from '../context/ToastContext';
 
 import CreateLeadModal from '../components/CreateLeadModal';
 import EditLeadModal from '../components/EditLeadModal';
+import EmailComposer from '../components/EmailComposer';
 import DeleteLeadModal from '../components/DeleteLeadModal';
 import CSVUploadModal from '../components/CSVUploadModal';
 import EmptyState from '../components/ui/EmptyState';
@@ -37,13 +38,26 @@ import { Alert, AlertDescription } from '../components/ui/Alert';
 
 const Leads = () => {
   const toast = useToast();
+  /* ── Server-side search ───────────────────────────────────── */
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   const {
     leads, total, page, pageSize, loading, error,
     emailProviderConfigured, enrichingLeads,
     canGoPrev, canGoNext,
     setPage,
     createLead, updateLead, deleteLead, uploadCSV, enrichLead,
-  } = useLeads();
+  } = useLeads(1, 50, debouncedSearchQuery);
+
+  const filteredLeads = leads; // Now directly backed by server-side search
 
   /* ── Modal + selection state ─────────────────────────────── */
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -55,20 +69,7 @@ const Leads = () => {
   const [selectedLead, setSelectedLead] = useState(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState([]);
 
-  /* ── Client-side search ───────────────────────────────────── */
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const filteredLeads = useMemo(() => {
-    if (!searchQuery.trim()) return leads;
-    const q = searchQuery.toLowerCase();
-    return leads.filter(
-      (l) =>
-        l.full_name?.toLowerCase().includes(q) ||
-        l.email?.toLowerCase().includes(q) ||
-        l.company?.toLowerCase().includes(q) ||
-        l.title?.toLowerCase().includes(q),
-    );
-  }, [leads, searchQuery]);
+  // Handlers and everything else remain same
 
   /* ── Handlers ─────────────────────────────────────────────── */
   const handleCreateLead = async (data) => {
@@ -380,6 +381,13 @@ const Leads = () => {
                             <Sparkles className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            onClick={() => { setSelectedLead(lead); setShowComposer(true); }}
+                            className="p-1.5 rounded-lg text-ink-400 hover:text-brand-600 hover:bg-brand-500/10 transition-colors"
+                            title="Compose Email"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                          </button>
+                          <button
                             onClick={() => { setSelectedLead(lead); setShowEditModal(true); }}
                             className="p-1.5 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-surface-2 transition-colors"
                             title="Edit Lead"
@@ -450,6 +458,14 @@ const Leads = () => {
         selectedLeadIds={selectedLeadIds}
         onSuccess={() => setSelectedLeadIds([])}
       />
+      {showComposer && selectedLead && (
+        <EmailComposer
+          lead={selectedLead}
+          onClose={() => { setShowComposer(false); setSelectedLead(null); }}
+          onSend={() => { setShowComposer(false); setSelectedLead(null); toast.success('Email sent successfully!'); }}
+          emailProviderConfigured={emailProviderConfigured}
+        />
+      )}
     </div>
   );
 };

@@ -43,8 +43,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Add rate limiting (60 requests per minute per IP)
-app.add_middleware(RateLimitMiddleware, requests_per_minute=60)
+# Add rate limiting (600 requests per minute per IP)
+app.add_middleware(RateLimitMiddleware, requests_per_minute=600)
 
 # Include routers
 app.include_router(auth_router)
