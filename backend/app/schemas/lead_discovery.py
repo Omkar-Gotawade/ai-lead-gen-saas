@@ -16,12 +16,15 @@ class LeadDiscoveryStartRequest(BaseModel):
     industry: Optional[str] = Field(None, max_length=200,
                                     description="Industry filter (e.g. 'SaaS')")
     job_title: Optional[str] = Field(None, max_length=200,
-                                     description="Job title filter (e.g. 'VP Sales', 'CTO')")
+                                     description="Target role (e.g. 'Founder', 'VP Sales', 'CTO')")
     seniority: Optional[str] = Field(None, max_length=50,
                                      description="Seniority level: senior | manager | director | vp | c_suite | founder")
-    max_results: Optional[int] = Field(25, ge=1, le=100,
-                                       description="Maximum number of leads to find")
-    # New: use keyword search pipeline (structured company cards)
+    company_size: Optional[str] = Field(None, max_length=50,
+                                        description="Company size (e.g. '1-10', '11-50', '10-100')")
+    limit: Optional[int] = Field(50, ge=1, le=500,
+                                 description="Maximum number of leads to find")
+    max_results: Optional[int] = Field(25, ge=1, le=100)  # deprecated alias
+    # Pipeline selection
     pipeline: Optional[str] = Field("keyword", description="'keyword' (default) or 'people'")
 
 
@@ -39,10 +42,17 @@ class LeadDiscoveryJobResponse(BaseModel):
     keywords: str
     location: Optional[str] = None
     industry: Optional[str] = None
+    job_title: Optional[str] = None
+    company_size: Optional[str] = None
     status: str
     domains_found: int
     domains_crawled: int
     leads_created: int
+    # Sprint 2: quality breakdown
+    leads_sendable: int = 0
+    leads_verify_required: int = 0
+    leads_rejected: int = 0
+    hunter_credits_used: int = 0
     error_message: Optional[str] = None
     created_at: datetime
     started_at: Optional[datetime] = None

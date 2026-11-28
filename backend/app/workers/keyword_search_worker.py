@@ -32,30 +32,25 @@ from ..models.discovered_domain import DiscoveredDomain
 from ..models.lead import Lead
 from ..models.lead_discovery_job import LeadDiscoveryJob
 from ..services.apify_linkedin_service import ApifyLinkedInService
+from ..services.audit_logger import AuditLogger
 from ..services.confidence_engine import calculate_confidence, is_role_address
 from ..services.domain_crawler import DomainCrawler
-from ..services.email_pattern_generator import generate_patterns, generate_generic_patterns
+from ..services.email_pattern_generator import generate_generic_patterns
+from ..services.email_candidate_service import EmailCandidateService
+from ..services.discovery_query_builder import DiscoveryQueryBuilder
+from ..services.role_normalizer import title_matches_target, title_priority as _title_priority
 from ..services.free_email_verifier import verify as verify_email, verify_batch
 from ..services.hunter_service import HunterService
 from ..services.icypeas_service import IcypeasService
 from ..services.pdl_service import PDLService
 from ..services.serp_scraper import SerpScraper
+from ..models.contact_email import ContactEmail, EmailStatus
+from ..services.email_validation import validate_email_address
+from ..models.lead_score import LeadScore
+from ..services.lead_scoring import calculate_lead_score
 from ..config import settings
 
 logger = logging.getLogger(__name__)
-
-# ─── Title priority ───────────────────────────────────────────────────────────
-_PRIORITY_TERMS = [
-    ("founder", 1), ("co-founder", 2), ("cofounder", 2),
-    ("ceo", 3), ("chief executive", 3),
-    ("owner", 4), ("president", 5),
-    ("managing director", 6), ("md", 6),
-    ("vp", 7), ("vice president", 7),
-    ("head of sales", 8), ("sales director", 9),
-    ("marketing director", 10), ("head of marketing", 10),
-    ("operations manager", 11), ("project manager", 12),
-    ("director", 13), ("manager", 14),
-]
 
 # Emails that look like real public contacts (not crawlers / CI)
 _IGNORE_EMAIL_PATTERNS = re.compile(
@@ -83,14 +78,6 @@ def _is_personal_email(email: str) -> bool:
         return False
     local = email.split("@")[0].lower()
     return local not in _ROLE_LOCAL_PARTS
-
-
-def _title_priority(title: str) -> int:
-    t = (title or "").lower()
-    for term, prio in _PRIORITY_TERMS:
-        if term in t:
-            return prio
-    return 99
 
 
 def _is_cancelled(db: Session, job_id: str) -> bool:
@@ -182,6 +169,7 @@ def _find_dm_with_email(
     hunter_svc: Optional["HunterService"],
     icypeas_svc: Optional["IcypeasService"],
     linkedin_svc: Optional["ApifyLinkedInService"],
+    target_role: Optional[str] = None,
 ) -> Optional[dict]:
     """Find the highest-priority decision maker WITH a real, verified email.
 
@@ -269,16 +257,61 @@ def _find_dm_with_email(
         except Exception as exc:
             logger.error("PDL search failed for %s: %s", domain, exc)
 
-    # ── B: Hunter Domain Search ────────────────────────────────────────────────
-    if hunter_svc:
+    # ── B: IcyPeas Domain Search (Primary Source) ──────────────────────────────
+    if icypeas_svc:
         try:
-            people = hunter_svc.domain_search(domain=domain, company=company_name, limit=20)
-            # First pass: prefer titled decision-makers
+            people = icypeas_svc.domain_search(domain=domain, company=company_name, limit=15)
             decision_makers = [
                 p for p in people
                 if p.get("email") and _is_personal_email(p["email"])
-                and _title_priority(p.get("title", "")) < 99
             ]
+            if decision_makers:
+                decision_makers.sort(key=lambda p: _title_priority(p.get("title", "")))
+                for best in decision_makers:
+                    first = best.get("first_name", "")
+                    last  = best.get("last_name", "")
+                    dm = _make_dm(
+                        first, last,
+                        best.get("title", ""),
+                        best.get("linkedin_url", ""),
+                        best["email"],
+                        "icypeas_domain",
+                        "likely",
+                    )
+                    if dm:
+                        logger.info("IcyPeas found DM %s <%s> at %s", dm["name"], dm["email"], domain)
+                        return dm
+        except Exception as exc:
+            logger.warning("IcyPeas domain search failed for %s: %s", domain, exc)
+
+    # ── C: Hunter Domain Search (Fallback Source) ──────────────────────────────
+    if hunter_svc:
+        try:
+            people = hunter_svc.domain_search(domain=domain, company=company_name, limit=20)
+            
+            # First pass: try to match the specific target role exactly
+            if target_role:
+                targeted = [
+                    p for p in people
+                    if p.get("email") and _is_personal_email(p["email"])
+                    and title_matches_target(p.get("title", ""), target_role)
+                ]
+                if targeted:
+                    decision_makers = targeted
+                else:
+                    # fallback to generic decision makers
+                    decision_makers = [
+                        p for p in people
+                        if p.get("email") and _is_personal_email(p["email"])
+                        and _title_priority(p.get("title", "")) < 99
+                    ]
+            else:
+                decision_makers = [
+                    p for p in people
+                    if p.get("email") and _is_personal_email(p["email"])
+                    and _title_priority(p.get("title", "")) < 99
+                ]
+
             # Second pass: accept anyone with a personal email
             if not decision_makers:
                 decision_makers = [
@@ -346,32 +379,6 @@ def _find_dm_with_email(
         except Exception as exc:
             logger.warning("Hunter domain search failed for %s: %s", domain, exc)
 
-    # ── B: IcyPeas Domain Search ───────────────────────────────────────────────
-    if icypeas_svc:
-        try:
-            people = icypeas_svc.domain_search(domain=domain, company=company_name, limit=15)
-            decision_makers = [
-                p for p in people
-                if p.get("email") and _is_personal_email(p["email"])
-            ]
-            if decision_makers:
-                decision_makers.sort(key=lambda p: _title_priority(p.get("title", "")))
-                for best in decision_makers:
-                    first = best.get("first_name", "")
-                    last  = best.get("last_name", "")
-                    dm = _make_dm(
-                        first, last,
-                        best.get("title", ""),
-                        best.get("linkedin_url", ""),
-                        best["email"],
-                        "icypeas_domain",
-                        "likely",
-                    )
-                    if dm:
-                        logger.info("IcyPeas found DM %s <%s> at %s", dm["name"], dm["email"], domain)
-                        return dm
-        except Exception as exc:
-            logger.warning("IcyPeas domain search failed for %s: %s", domain, exc)
 
     # ── C: Apify LinkedIn --> Hunter Email Finder ──────────────────────────────
     # Last resort: get a verified name from LinkedIn, then look up their email.
@@ -473,13 +480,22 @@ def _discover_contacts(company: dict, dm: Optional[dict]) -> dict:
         else:
             public.append(e)
 
-    # Generate decision-maker patterns
+    # Generate decision-maker candidates using evidence-gated service
     patterns: list[str] = []
     if dm:
         first = dm.get("first") or dm["name"].split()[0]
         last_parts = dm["name"].split()[1:]
         last = last_parts[-1] if last_parts else ""
-        patterns = generate_patterns(first, last, domain)
+        
+        email_service = EmailCandidateService()
+        candidates = email_service.generate(
+            first_name=first,
+            last_name=last,
+            domain=domain,
+            observed_emails=crawled,
+            max_candidates=3
+        )
+        patterns = [c.email for c in candidates]
 
     # Fallback generic patterns if absolutely nothing found
     fallback_generics = generate_generic_patterns(domain) if not public and not patterns else []
@@ -553,9 +569,16 @@ def _pick_best_email(
 
 # ─── Main task ────────────────────────────────────────────────────────────────
 
-@shared_task(bind=True, name="run_keyword_search")
+@shared_task(
+    bind=True,
+    name="run_keyword_search",
+    max_retries=3,
+    default_retry_delay=60,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
 def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
-    """Keyword search Celery task — Sprint 2 full pipeline."""
+    """Keyword search Celery task — Sprint 4 production hardening."""
     db: Session = SessionLocal()
     job: Optional[LeadDiscoveryJob] = None
 
@@ -563,6 +586,14 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
         job = db.query(LeadDiscoveryJob).filter(LeadDiscoveryJob.id == job_id).first()
         if not job:
             logger.error("KeywordSearch job %s not found", job_id)
+            return
+
+        # Sprint 4: Guard against re-running a completed/cancelled job on retry
+        if job.status in ("completed", "cancelled", "failed"):
+            logger.warning(
+                "Job %s is already in terminal state '%s', skipping re-run",
+                job_id, job.status
+            )
             return
 
         job.status = "running"
@@ -574,14 +605,40 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
         serp_api_key = getattr(settings, "SERP_API_KEY", "").strip()
         scraper = SerpScraper(serp_api_key=serp_api_key or None)
 
+        query_builder = DiscoveryQueryBuilder()
+        if job.job_title or job.company_size:
+            queries = query_builder.build(
+                industry=job.industry,
+                location=job.location,
+                company_size=job.company_size,
+                job_title=job.job_title,
+                keywords=job.keywords,
+                max_queries=3,
+            )
+        else:
+            queries = query_builder.build_from_job_keywords(job.keywords)
+            
+        if not queries:
+            queries = [job.keywords]
+
         # Fetch more candidates to account for potential duplicates
         fetch_limit = max(50, max_results * 5)
-        companies: List[dict] = scraper.search_companies(
-            keywords=job.keywords,
-            location=job.location,
-            industry=job.industry,
-            max_results=fetch_limit,
-        )
+        all_companies: List[dict] = []
+        
+        for q in queries:
+            if len(all_companies) >= fetch_limit:
+                break
+            logger.info("Running SERP query: %r", q)
+            # Pass only the query to search_companies; location/industry are in the query string now if applicable
+            results = scraper.search_companies(
+                keywords=q,
+                location=None if (job.job_title or job.company_size) else job.location,
+                industry=None if (job.job_title or job.company_size) else job.industry,
+                max_results=fetch_limit - len(all_companies),
+            )
+            all_companies.extend(results)
+            
+        companies = all_companies
 
         if not companies:
             job.status = "completed"
@@ -590,14 +647,37 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
             db.commit()
             return
 
-        # ── Deduplicate within this result set only (same domain from multiple sources) ──
-        # NOTE: We intentionally allow re-discovering domains from previous jobs.
-        # If the user runs the same search again, they should see results.
-        # Intra-job dedup only — remove duplicate domains within this single search result.
+        # ── Fetch Existing Leads for Deduplication ──
+        from app.models.lead import Lead
+        existing_leads = db.query(Lead.source_url, Lead.company, Lead.email).filter(
+            Lead.org_id == job.user_id
+        ).all()
+        
+        saved_domains = set()
+        saved_names = set()
+        for src_url, cmp_name, email in existing_leads:
+            if src_url:
+                clean_url = src_url.lower().replace("https://", "").replace("http://", "").replace("www.", "").split("/")[0]
+                saved_domains.add(clean_url)
+            if email and "@" in email:
+                domain_part = email.lower().split("@")[-1].strip()
+                saved_domains.add(domain_part)
+            if cmp_name:
+                saved_names.add(cmp_name.lower().strip())
+
+        # ── Deduplicate within this result set and against existing leads ──
         seen_in_batch: set[str] = set()
         unique_companies: list[dict] = []
         for c in companies:
-            d = c.get("domain", "")
+            d = c.get("domain", "").lower().strip()
+            n = c.get("name", "").lower().strip()
+            
+            # Skip if already imported to leads table
+            if d and d in saved_domains:
+                continue
+            if n and n in saved_names:
+                continue
+
             if d and d not in seen_in_batch:
                 seen_in_batch.add(d)
                 unique_companies.append(c)
@@ -666,7 +746,7 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
         with ThreadPoolExecutor(max_workers=4) as pool:
             futures = {
                 pool.submit(
-                    _find_dm_with_email, c, pdl_svc, hunter_svc, icypeas_svc, linkedin_svc
+                    _find_dm_with_email, c, pdl_svc, hunter_svc, icypeas_svc, linkedin_svc, job.job_title
                 ): c["domain"]
                 for c in dm_candidates if c.get("domain")
             }
@@ -719,6 +799,10 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
         # ── Step 6: Score & Persist ────────────────────────────────────────────
         _set_progress(db, job, "Preparing Results…")
         leads_created = 0
+        leads_sendable = 0
+        leads_verify_required = 0
+        leads_rejected = 0
+        hunter_credits = 0
 
         for company in enriched:
             domain = company.get("domain", "")
@@ -762,6 +846,28 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
                 ) if e
             })
 
+            # Sprint 3: Verification tracking
+            send_eligibility = "REJECTED"
+            eligibility_reason = "No email discovered"
+            if best_email:
+                if confidence >= 90:
+                    send_eligibility = "SENDABLE"
+                    eligibility_reason = "High confidence discovered lead"
+                elif confidence >= 70:
+                    send_eligibility = "VERIFY_REQUIRED"
+                    eligibility_reason = "Moderate confidence, requires verification"
+                else:
+                    send_eligibility = "REJECTED"
+                    eligibility_reason = "Low confidence score"
+            
+            conf_reasons = []
+            if dm:
+                conf_reasons.append("Decision maker found")
+            if best_email:
+                conf_reasons.append(f"Email source: {email_src}")
+                if email_v.get("smtp_valid"):
+                    conf_reasons.append("SMTP verified")
+
             # Persist DiscoveredDomain row
             dd = DiscoveredDomain(
                 id=uuid.uuid4(),
@@ -790,6 +896,11 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
                 email_status     = email_status if best_email else "unknown",
                 email_confidence = str(confidence),
                 email_source     = email_src if best_email else "unknown",
+                # Sprint 3 tracking
+                send_eligibility   = send_eligibility,
+                eligibility_reason = eligibility_reason,
+                confidence_reasons = conf_reasons,
+                validation_data    = email_v if best_email else None,
                 crawled_at       = datetime.utcnow(),
             )
             db.add(dd)
@@ -892,10 +1003,62 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
                             last_verified_at = datetime.utcnow() if final_status in ("verified", "catch_all") else None,
                         )
                         db.add(lead)
+                        db.flush()  # needed to get lead.id
+                        
+                        # ── Sprint 1: Validation and Scoring ──────────────────
+                        validation_data = validate_email_address(lead_email)
+                        contact_email = ContactEmail(
+                            contact_id=lead.id,
+                            email=lead_email,
+                            source=email_src,
+                            is_generic=validation_data.get("is_generic", False),
+                            is_disposable=validation_data.get("is_disposable", False),
+                            domain_exists=validation_data.get("domain_exists"),
+                            mx_exists=validation_data.get("mx_exists"),
+                            status=EmailStatus.VALIDATED.value if validation_data.get("is_valid_syntax") else EmailStatus.INVALID.value,
+                            verification_status="checked",
+                            verified_at=datetime.utcnow()
+                        )
+                        db.add(contact_email)
+                        
+                        score_data = calculate_lead_score(
+                            contact=lead,
+                            email_data=validation_data,
+                            email_source=email_src
+                        )
+                        
+                        # Sprint 3: Set eligibility directly on Lead model
+                        lead.send_eligibility = score_data["send_eligibility"]
+                        lead.eligibility_reason = score_data["reason"]
+                        lead.confidence_reasons = [score_data["reason"]]
+
+                        lead_score = LeadScore(
+                            contact_id=lead.id,
+                            person_confidence=score_data["person_confidence"],
+                            email_confidence=score_data["email_confidence"],
+                            overall_confidence=score_data["overall_confidence"],
+                            send_eligibility=score_data["send_eligibility"],
+                            reason=score_data["reason"]
+                        )
+                        db.add(lead_score)
+                        
                         leads_created += 1
+                        if score_data["send_eligibility"] == "SENDABLE":
+                            leads_sendable += 1
+                        elif score_data["send_eligibility"] == "VERIFY_REQUIRED":
+                            leads_verify_required += 1
+                        else:
+                            leads_rejected += 1
+                            
+            if dm and dm.get("email_source", "").startswith("hunter"):
+                hunter_credits += 1
 
         db.commit()
         job.leads_created = leads_created
+        job.leads_sendable = leads_sendable
+        job.leads_verify_required = leads_verify_required
+        job.leads_rejected = leads_rejected
+        job.hunter_credits_used = hunter_credits
         job.status        = "completed"
         job.completed_at  = datetime.utcnow()
         job.error_message = None   # Clear progress label
@@ -903,6 +1066,17 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
         logger.info(
             "Keyword search %s done: %d companies, %d leads",
             job_id, len(enriched), leads_created,
+        )
+        AuditLogger.log_discovery_event(
+            "discovery_completed",
+            job_id=job_id,
+            user_id=str(job.user_id) if job.user_id else None,
+            companies=len(enriched),
+            leads_created=leads_created,
+            sendable=leads_sendable,
+            verify_required=leads_verify_required,
+            rejected=leads_rejected,
+            hunter_credits=hunter_credits,
         )
 
     except Exception as exc:
@@ -913,6 +1087,12 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
             job.completed_at  = datetime.utcnow()
             try:
                 db.commit()
+                AuditLogger.log_discovery_event(
+                    "discovery_failed",
+                    job_id=job_id,
+                    user_id=str(job.user_id) if job.user_id else None,
+                    details=str(exc)[:200],
+                )
             except Exception:
                 db.rollback()
     finally:

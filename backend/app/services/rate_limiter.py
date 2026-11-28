@@ -9,6 +9,9 @@ LIMITS = {
     "login": (5, 60),
     "email_generation": (20, 60),
     "campaign_send": (10, 60),
+    # Sprint 4: discovery rate limits (per user per window)
+    "discovery_start": (10, 60),      # 10 starts per minute per user
+    "discovery_import": (20, 60),     # 20 imports per minute per user
 }
 
 
@@ -41,3 +44,16 @@ def enforce_rate_limit(scope: str, identity: str) -> None:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Rate limit exceeded for {scope}. Limit is {limit} per {ttl} seconds.",
         )
+
+
+def get_discovery_rate_info(identity: str) -> dict:
+    """Return current rate usage for discovery_start scope."""
+    client = RedisService.get_client()
+    if not client:
+        return {"used": 0, "limit": LIMITS["discovery_start"][0]}
+    key = _bucket_key("discovery_start", identity)
+    try:
+        used = int(client.get(key) or 0)
+    except Exception:
+        used = 0
+    return {"used": used, "limit": LIMITS["discovery_start"][0]}

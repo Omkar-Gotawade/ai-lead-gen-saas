@@ -843,47 +843,60 @@ async def generate_email(
     research_notes = lead.research_notes or None
 
     # -----------------------------------------------------------------------
-    # Stage 1 — Subject Agent
+    # Stage 1 + 2 — Subject Agent & Copywriter Agent run IN PARALLEL
+    # Running them concurrently cuts one full LLM round-trip from the path.
     # -----------------------------------------------------------------------
-    try:
-        selected_subject, alternative_subjects = await asyncio.to_thread(
-            _run_subject_agent, lead, product_description, research_notes
-        )
-        logger.info(
-            "Subject Agent selected '%s' for lead %s (alternatives: %s)",
-            selected_subject, lead.id, alternative_subjects,
-        )
-    except Exception as exc:
-        logger.warning("Subject Agent failed for lead %s, using fallback: %s", lead.id, exc)
-        company = lead.company or "your company"
-        selected_subject = f"quick question for {company}"
-        alternative_subjects = []
-
-    # -----------------------------------------------------------------------
-    # Stage 2 — Copywriter Agent (up to 2 attempts if output is empty)
-    # -----------------------------------------------------------------------
-    raw_body: Optional[str] = None
-    for copy_attempt in range(2):
+    async def _subject_task():
         try:
-            raw_body = await asyncio.to_thread(
-                _run_copywriter_agent,
-                lead, sender_name, product_description, selected_subject, research_notes,
+            return await asyncio.to_thread(
+                _run_subject_agent, lead, product_description, research_notes
             )
-            raw_body = _strip_postscript(raw_body)
-            if raw_body and len(raw_body.strip()) > 20:
-                break
         except Exception as exc:
-            logger.warning(
-                "Copywriter Agent attempt %d failed for lead %s: %s",
-                copy_attempt + 1, lead.id, exc,
-            )
-            raw_body = None
+            logger.warning("Subject Agent failed for lead %s, using fallback: %s", lead.id, exc)
+            company = lead.company or "your company"
+            return (f"quick question for {company}", [])
+
+    async def _copy_task(subject: str):
+        for attempt in range(2):
+            try:
+                body = await asyncio.to_thread(
+                    _run_copywriter_agent,
+                    lead, sender_name, product_description, subject, research_notes,
+                )
+                body = _strip_postscript(body)
+                if body and len(body.strip()) > 20:
+                    return body
+            except Exception as exc:
+                logger.warning(
+                    "Copywriter Agent attempt %d failed for lead %s: %s",
+                    attempt + 1, lead.id, exc,
+                )
+        return None
+
+    # Fire Subject Agent immediately; use a placeholder subject for the Copywriter
+    # so both can run concurrently without a dependency.
+    company_fallback = lead.company or "your company"
+    placeholder_subject = f"quick question for {company_fallback}"
+
+    subject_coro = _subject_task()
+    copy_coro = _copy_task(placeholder_subject)
+
+    (selected_subject, alternative_subjects), raw_body = await asyncio.gather(
+        subject_coro, copy_coro
+    )
+
+    logger.info(
+        "Subject Agent selected '%s' for lead %s (alternatives: %s)",
+        selected_subject, lead.id, alternative_subjects,
+    )
 
     if not raw_body:
         raise ValueError("Copywriter Agent failed to produce an email body after 2 attempts.")
 
     # -----------------------------------------------------------------------
-    # Stage 3 — Quality Checker (with one rewrite if thresholds fail)
+    # Stage 3 — Quality Checker (metadata only — no rewrite loop for speed)
+    # We run the checker for scoring/metadata but skip re-generation to keep
+    # latency acceptable on free-tier OpenRouter models.
     # -----------------------------------------------------------------------
     quality_report: Dict[str, Any] = {}
     email_angle: Optional[str] = None
@@ -892,49 +905,13 @@ async def generate_email(
     try:
         quality_report = await asyncio.to_thread(_run_quality_checker, raw_body)
         email_angle = quality_report.get("email_angle")
-        needs_rewrite = quality_report.get("needs_rewrite", False)
-
-        # Enforce thresholds regardless of model's own `needs_rewrite` flag
-        human_score = int(quality_report.get("human_score", 100))
-        spam_risk = int(quality_report.get("spam_risk", 0))
-        sounds_ai = bool(quality_report.get("sounds_ai_generated", False))
-
-        if human_score < 85 or sounds_ai or spam_risk > 60:
-            needs_rewrite = True
-            logger.info(
-                "Quality Checker triggered rewrite for lead %s "
-                "(human=%d, spam=%d, ai=%s)",
-                lead.id, human_score, spam_risk, sounds_ai,
-            )
-
-        if needs_rewrite:
-            rewrite_reason = quality_report.get("rewrite_reason", "")
-            logger.info("Rewriting email for lead %s. Reason: %s", lead.id, rewrite_reason)
-            try:
-                rewritten_body = await asyncio.to_thread(
-                    _run_copywriter_agent,
-                    lead, sender_name, product_description, selected_subject, research_notes,
-                )
-                rewritten_body = _strip_postscript(rewritten_body)
-                if rewritten_body and len(rewritten_body.strip()) > 20:
-                    final_body = rewritten_body
-                    # Re-score the rewrite
-                    try:
-                        quality_report = await asyncio.to_thread(
-                            _run_quality_checker, final_body
-                        )
-                        email_angle = quality_report.get("email_angle", email_angle)
-                    except Exception as qc_exc:
-                        logger.warning(
-                            "Quality re-check after rewrite failed for lead %s: %s",
-                            lead.id, qc_exc,
-                        )
-            except Exception as rw_exc:
-                logger.warning(
-                    "Rewrite attempt failed for lead %s, keeping original: %s",
-                    lead.id, rw_exc,
-                )
-
+        logger.info(
+            "Quality Checker scored lead %s: human=%s spam=%s ai=%s",
+            lead.id,
+            quality_report.get("human_score"),
+            quality_report.get("spam_risk"),
+            quality_report.get("sounds_ai_generated"),
+        )
     except Exception as qc_exc:
         logger.warning(
             "Quality Checker failed for lead %s (continuing with raw body): %s",

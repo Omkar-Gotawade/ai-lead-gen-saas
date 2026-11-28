@@ -113,20 +113,30 @@ def _person_to_lead(db, person, job):
         logger.debug("Lead already exists for %s", email)
         return False
         
-    company = person.get("company") or person.get("company_domain") or ""
-    normalized_company = _normalize_company_name(company)
+    company_name = person.get("company") or person.get("company_domain") or ""
+    company_domain = person.get("company_domain") or ""
+    normalized_company = _normalize_company_name(company_name)
     
-    if normalized_company:
-        existing_companies = [c[0] for c in db.query(Lead.company).filter(Lead.org_id == job.org_id, Lead.company.isnot(None)).all()]
-        for ec in existing_companies:
-            if _normalize_company_name(ec) == normalized_company:
-                logger.debug("Lead already exists for company %s", company)
-                return False
+    # 1. Company
+    from ..models.company import Company
+    company_obj = None
+    if company_domain:
+        company_obj = db.query(Company).filter(Company.domain == company_domain).first()
+        if not company_obj:
+            company_obj = Company(
+                name=company_name,
+                domain=company_domain,
+                industry=person.get("industry") or job.industry,
+                location=person.get("location")
+            )
+            db.add(company_obj)
+            db.flush()
+            
     first = person.get("first_name") or email.split("@")[0].split(".")[0].capitalize()
     last = person.get("last_name") or ""
     enriched_data = {
         "seniority": person.get("seniority"),
-        "company_domain": person.get("company_domain"),
+        "company_domain": company_domain,
         "discovery_source": person.get("source"),
         "location": person.get("location"),
         "email_validation": person.get("email_validation") or None,
@@ -135,7 +145,8 @@ def _person_to_lead(db, person, job):
         "pain_points": person.get("pain_points") or None,
     }
 
-    db.add(Lead(
+    # 2. Lead
+    lead = Lead(
         id=uuid.uuid4(),
         org_id=job.org_id,
         first_name=first,
@@ -143,13 +154,58 @@ def _person_to_lead(db, person, job):
         full_name=(first + " " + last).strip(),
         email=email,
         title=person.get("title") or None,
-        company=person.get("company") or None,
+        company=company_name,
+        company_id=company_obj.id if company_obj else None,
         industry=person.get("industry") or job.industry or None,
         phone=person.get("phone") or None,
         linkedin_url=person.get("linkedin_url") or None,
         source="lead_discovery",
         enriched_data={k: v for k, v in enriched_data.items() if v is not None},
-    ))
+    )
+    db.add(lead)
+    db.flush()
+    
+    # 3. Contact Email and Validation
+    from ..models.contact_email import ContactEmail, EmailStatus
+    from ..services.email_validation import validate_email_address
+    
+    email_source = person.get("source") or "pattern_inference"
+    validation_data = validate_email_address(email)
+    
+    contact_email = ContactEmail(
+        contact_id=lead.id,
+        email=email,
+        source=email_source,
+        is_generic=validation_data.get("is_generic", False),
+        is_disposable=validation_data.get("is_disposable", False),
+        domain_exists=validation_data.get("domain_exists"),
+        mx_exists=validation_data.get("mx_exists"),
+        status=EmailStatus.VALIDATED.value if validation_data.get("is_valid_syntax") else EmailStatus.INVALID.value,
+        verification_status="checked",
+        verified_at=datetime.utcnow()
+    )
+    db.add(contact_email)
+    
+    # 4. Lead Score
+    from ..models.lead_score import LeadScore
+    from ..services.lead_scoring import calculate_lead_score
+    
+    score_data = calculate_lead_score(
+        contact=lead,
+        email_data=validation_data,
+        email_source=email_source
+    )
+    
+    lead_score = LeadScore(
+        contact_id=lead.id,
+        person_confidence=score_data["person_confidence"],
+        email_confidence=score_data["email_confidence"],
+        overall_confidence=score_data["overall_confidence"],
+        send_eligibility=score_data["send_eligibility"],
+        reason=score_data["reason"]
+    )
+    db.add(lead_score)
+
     return True
 
 

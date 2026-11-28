@@ -94,7 +94,7 @@ const Settings = () => {
     setLoading(true);
     try {
       await api.post('/auth/change-password', {
-        current_password: passwords.current_password,
+        old_password: passwords.current_password,
         new_password: passwords.new_password,
       });
       toast.success('Password changed successfully');

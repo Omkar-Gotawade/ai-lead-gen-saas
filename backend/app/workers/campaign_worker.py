@@ -205,6 +205,27 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
         if not lead:
             print(f"Lead {campaign_lead.lead_id} not found")
             return
+            
+        # Campaign Protection: Check email SendEligibility
+        from app.models.lead_score import LeadScore, SendEligibility
+        
+        lead_score = db.query(LeadScore).filter(
+            LeadScore.contact_id == lead.id
+        ).first()
+        
+        if lead_score and lead_score.send_eligibility == SendEligibility.REJECTED.value:
+            print(f"Lead {lead.id} email is REJECTED, stopping campaign")
+            campaign_lead.status = CampaignLeadStatus.STOPPED.value
+            campaign_lead.stop_reason = 'email_rejected'
+            db.commit()
+
+            AuditLogger.log_dnc_send_attempt(
+                db=db,
+                lead_id=lead.id,
+                campaign_id=campaign.id,
+                blocked=True
+            )
+            return
         
         # Week 3: Check if lead is marked do_not_contact
         if lead.do_not_contact or lead.is_do_not_contact:

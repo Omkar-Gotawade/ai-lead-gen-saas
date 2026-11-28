@@ -11,8 +11,8 @@ export const authAPI = {
 
 // Leads API
 export const leadsAPI = {
-  getLeads: (page = 1, pageSize = 50, search = '') =>
-    api.get('/leads', { params: { page, page_size: pageSize, ...(search && { search }) } }),
+  getLeads: (page = 1, pageSize = 50, search = '', eligibilityFilter = '', confidenceFilter = '') =>
+    api.get('/leads', { params: { page, page_size: pageSize, ...(search && { search }), ...(eligibilityFilter && { send_eligibility: eligibilityFilter }), ...(confidenceFilter && { confidence: confidenceFilter }) } }),
   
   getLead: (id) =>
     api.get(`/leads/${id}`),

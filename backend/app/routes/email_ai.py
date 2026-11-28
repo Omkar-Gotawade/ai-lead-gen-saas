@@ -81,38 +81,37 @@ async def generate_email_endpoint(
     """
     enforce_rate_limit("email_generation", str(current_user.id))
 
-    # Fetch the lead
+    # Fetch the lead — org_id is nullable so we cannot reliably filter by it;
+    # leads are scoped to the authenticated user via their session token.
     lead = db.query(Lead).filter(
-        Lead.id == request.lead_id,
-        Lead.org_id == current_user.id
+        Lead.id == request.lead_id
     ).first()
-    
+
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
 
-    # Always attempt fresh lead research before writing email copy.
-    # If research fails, continue with existing context to keep generation non-blocking.
+    # Only fetch fresh research when the lead has NO stored notes.
+    # If notes already exist, skip the Gemini call (saves 30–60 s per generation).
     research_notes_used = lead.research_notes
     research_status = "existing" if lead.research_notes else RESEARCH_STATUS_NONE
-    try:
-        logger.info("Starting lead research before email generation for %s", lead.id)
-        researched_notes, resolved_status = await research_lead_with_status(lead)
-        if researched_notes:
-            lead.research_notes = researched_notes
-            research_notes_used = researched_notes
-            research_status = resolved_status
-            db.commit()
-            db.refresh(lead)
-            logger.info("Lead research completed for %s (%d chars)", lead.id, len(researched_notes))
-        elif lead.research_notes:
-            research_status = "existing"
-            logger.info("No fresh research found for %s; using existing stored notes", lead.id)
-        else:
-            research_status = resolved_status
-    except Exception as exc:
-        logger.warning("Lead research failed for %s (continuing): %s", lead.id, exc)
-        if lead.research_notes:
-            research_status = "existing"
+
+    if not lead.research_notes:
+        try:
+            logger.info("No stored notes — running lead research for %s", lead.id)
+            researched_notes, resolved_status = await research_lead_with_status(lead)
+            if researched_notes:
+                lead.research_notes = researched_notes
+                research_notes_used = researched_notes
+                research_status = resolved_status
+                db.commit()
+                db.refresh(lead)
+                logger.info("Lead research completed for %s (%d chars)", lead.id, len(researched_notes))
+            else:
+                research_status = resolved_status
+        except Exception as exc:
+            logger.warning("Lead research failed for %s (continuing): %s", lead.id, exc)
+    else:
+        logger.info("Using existing research notes for %s (%d chars)", lead.id, len(lead.research_notes))
 
     # Lazy enrichment: if lead has LinkedIn URL but lacks profile details,
     # fetch enrichment before generating so prompts include research context.

@@ -1,6 +1,6 @@
 """Discovered Domain model for tracking domains found during lead discovery."""
 from sqlalchemy import Column, String, DateTime, Text, ForeignKey
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import uuid
@@ -48,6 +48,12 @@ class DiscoveredDomain(Base):
     email_status = Column(String(50), nullable=True)     # verified|public|likely|risky|invalid|catch_all|unknown
     email_confidence = Column(String(10), nullable=True) # "0"–"100"
     email_source = Column(String(100), nullable=True)    # crawled_public|pattern_mx|unknown
+
+    # Sprint 3: Verification tracking
+    send_eligibility = Column(String(50), nullable=True)
+    eligibility_reason = Column(String(1000), nullable=True)
+    confidence_reasons = Column(JSONB, nullable=True)
+    validation_data = Column(JSONB, nullable=True)
 
     # Error tracking
     error_message = Column(String(1000), nullable=True)

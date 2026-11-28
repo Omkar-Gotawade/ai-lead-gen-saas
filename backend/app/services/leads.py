@@ -24,7 +24,7 @@ class LeadService:
         """
         self.db = db
     
-    def get_leads(self, page: int = 1, page_size: int = 50, org_id: Optional[UUID] = None, search: Optional[str] = None) -> LeadListResponse:
+    def get_leads(self, page: int = 1, page_size: int = 50, org_id: Optional[UUID] = None, search: Optional[str] = None, filters: Optional[dict] = None) -> LeadListResponse:
         """
         Get paginated list of leads for an organization.
 
@@ -33,6 +33,7 @@ class LeadService:
             page_size: Number of leads per page
             org_id: Organization/User ID to filter leads
             search: Optional search term
+            filters: Dictionary of filters
 
         Returns:
             LeadListResponse: Paginated lead data
@@ -56,6 +57,36 @@ class LeadService:
                     func.lower(Lead.title).like(search_term)
                 )
             )
+
+        if filters:
+            from ..models.lead_score import LeadScore
+            from ..models.contact_email import ContactEmail
+            from ..models.company import Company
+            
+            # Left outer join for filtering
+            query = query.outerjoin(LeadScore, Lead.id == LeadScore.contact_id)
+            query = query.outerjoin(ContactEmail, Lead.id == ContactEmail.contact_id)
+            query = query.outerjoin(Company, Lead.company_id == Company.id)
+
+            if filters.get("send_eligibility"):
+                query = query.filter(Lead.send_eligibility == filters["send_eligibility"])
+            if filters.get("verification_status"):
+                query = query.filter(ContactEmail.verification_status == filters["verification_status"])
+            if filters.get("confidence") is not None:
+                query = query.filter(Lead.email_confidence >= int(filters["confidence"]))
+            if filters.get("company"):
+                query = query.filter(Lead.company.ilike(f"%{filters['company']}%"))
+            if filters.get("job_title"):
+                query = query.filter(Lead.job_title.ilike(f"%{filters['job_title']}%"))
+            if filters.get("email_source"):
+                query = query.filter(ContactEmail.source == filters["email_source"])
+            if filters.get("generic") is not None:
+                is_gen = str(filters["generic"]).lower() == 'true'
+                query = query.filter(ContactEmail.is_generic == is_gen)
+            if filters.get("industry"):
+                query = query.filter(Lead.industry.ilike(f"%{filters['industry']}%"))
+            if filters.get("location"):
+                query = query.filter(Lead.location.ilike(f"%{filters['location']}%"))
 
         # Get total count
         total = query.count()

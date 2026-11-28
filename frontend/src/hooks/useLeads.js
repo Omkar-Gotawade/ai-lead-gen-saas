@@ -9,7 +9,7 @@ import { getEmailProvider } from '../api/email'
  * @param {number} [pageSize=50]
  * @returns lead state + action handlers
  */
-export function useLeads(initialPage = 1, pageSize = 50, searchQuery = '') {
+export function useLeads(initialPage = 1, pageSize = 50, searchQuery = '', eligibilityFilter = '', confidenceFilter = '') {
   const [leads, setLeads] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(initialPage)
@@ -22,7 +22,7 @@ export function useLeads(initialPage = 1, pageSize = 50, searchQuery = '') {
     setLoading(true)
     setError('')
     try {
-      const response = await leadsAPI.getLeads(page, pageSize, searchQuery)
+      const response = await leadsAPI.getLeads(page, pageSize, searchQuery, eligibilityFilter, confidenceFilter)
       setLeads(response.data.leads)
       setTotal(response.data.total)
     } catch {
@@ -30,7 +30,7 @@ export function useLeads(initialPage = 1, pageSize = 50, searchQuery = '') {
     } finally {
       setLoading(false)
     }
-  }, [page, pageSize, searchQuery])
+  }, [page, pageSize, searchQuery, eligibilityFilter, confidenceFilter])
 
   const checkEmailProvider = useCallback(async () => {
     try {
@@ -43,7 +43,7 @@ export function useLeads(initialPage = 1, pageSize = 50, searchQuery = '') {
 
   useEffect(() => {
     setPage(1)
-  }, [searchQuery])
+  }, [searchQuery, eligibilityFilter, confidenceFilter])
 
   useEffect(() => {
     fetchLeads()

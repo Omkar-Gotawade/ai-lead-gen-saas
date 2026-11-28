@@ -66,6 +66,31 @@ class Settings(BaseSettings):
     APOLLO_API_KEY: str = ""      # Apollo.io people search (paid API plan needed)
     SNOV_CLIENT_ID: str = ""      # Snov.io OAuth2 client ID (secondary) - https://app.snov.io
     SNOV_CLIENT_SECRET: str = ""  # Snov.io OAuth2 client secret
+
+    # ── Sprint 4: Production Discovery Settings ───────────────────────────────
+    # Discovery limits
+    DISCOVERY_MAX_COMPANIES_PER_JOB: int = 100    # Hard cap per job
+    DISCOVERY_MAX_PAGES_PER_DOMAIN: int = 5       # Max pages to crawl per company website
+    DISCOVERY_MAX_CONTACTS_PER_COMPANY: int = 3   # Max contacts saved per company
+    DISCOVERY_MAX_CONCURRENT_JOBS_PER_USER: int = 2  # No runaway jobs per user
+    DISCOVERY_MAX_RESULTS_HARD_CAP: int = 100     # Max max_results a user can request
+
+    # Crawler safety
+    CRAWLER_TIMEOUT: int = 12              # seconds per page request
+    CRAWLER_MAX_RESPONSE_SIZE: int = 500000  # 500 KB per page
+    CRAWLER_DELAY_SECONDS: float = 0.5     # politeness delay between page fetches
+
+    # Retry strategy
+    DISCOVERY_MAX_RETRIES: int = 3         # Max Celery task retries
+    DISCOVERY_RETRY_BACKOFF: int = 60      # Base backoff seconds
+
+    # Rate limits (requests per window)
+    DISCOVERY_RATE_LIMIT_PER_MINUTE: int = 10  # Discovery start requests per user per minute
+    HUNTER_DAILY_LIMIT: int = 50           # Max Hunter calls per day across all jobs
+    HUNTER_ENABLED: bool = True            # Set False to disable Hunter fallback entirely
+
+    # DNS timeout
+    DNS_TIMEOUT: float = 5.0
     
     @validator("BACKEND_CORS_ORIGINS", pre=True)
     def assemble_cors_origins(cls, v):

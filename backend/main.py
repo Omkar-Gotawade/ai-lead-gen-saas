@@ -15,6 +15,9 @@ from app.routes import (
     ai_config_router,
     spam_check_router,
 )
+from app.routes.companies import router as companies_router
+from app.routes.contacts import router as contacts_router
+from app.routes.verification import router as verification_router
 from app.routes.webhooks import router as webhooks_router
 from app.routes.metrics import router as metrics_router
 from app.routes.deliverability import router as deliverability_router
@@ -58,6 +61,9 @@ app.include_router(webhooks_router, prefix="/api", tags=["webhooks"])
 app.include_router(metrics_router, prefix="/api", tags=["metrics"])
 app.include_router(deliverability_router, prefix="/api", tags=["deliverability"])
 app.include_router(lead_discovery_router, tags=["lead_discovery"])
+app.include_router(companies_router)
+app.include_router(contacts_router)
+app.include_router(verification_router)
 app.include_router(ai_config_router, prefix="/api", tags=["ai_config"])
 app.include_router(spam_check_router, prefix="/api", tags=["spam_check"])
 

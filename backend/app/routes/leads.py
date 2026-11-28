@@ -13,12 +13,42 @@ from ..workers.tasks import enrich_lead_task
 
 router = APIRouter(prefix="/leads", tags=["Leads"])
 
+@router.post("/bulk-add", status_code=status.HTTP_201_CREATED)
+async def bulk_add_leads(
+    leads: List[LeadCreate],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Bulk add leads.
+    """
+    lead_service = LeadService(db)
+    created_leads = []
+    for lead_data in leads:
+        lead_data.email = normalize_email(str(lead_data.email))
+        try:
+            lead = lead_service.create_lead(lead_data, org_id=current_user.id)
+            created_leads.append(lead)
+        except ValueError:
+            pass # Skip duplicates or conflicts
+    return {"message": f"Successfully added {len(created_leads)} leads", "added": len(created_leads)}
+
+
 
 @router.get("", response_model=LeadListResponse)
 async def list_leads(
     page: int = 1,
     page_size: int = 50,
     search: Optional[str] = None,
+    send_eligibility: Optional[str] = None,
+    verification_status: Optional[str] = None,
+    confidence: Optional[int] = None,
+    company: Optional[str] = None,
+    job_title: Optional[str] = None,
+    email_source: Optional[str] = None,
+    generic: Optional[bool] = None,
+    industry: Optional[str] = None,
+    location: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -35,8 +65,22 @@ async def list_leads(
     Returns:
         LeadListResponse: Paginated list of leads
     """
+    filters = {
+        "send_eligibility": send_eligibility,
+        "verification_status": verification_status,
+        "confidence": confidence,
+        "company": company,
+        "job_title": job_title,
+        "email_source": email_source,
+        "generic": generic,
+        "industry": industry,
+        "location": location
+    }
+    # Remove None values
+    filters = {k: v for k, v in filters.items() if v is not None}
+    
     lead_service = LeadService(db)
-    result = lead_service.get_leads(page=page, page_size=page_size, org_id=current_user.id, search=search)
+    result = lead_service.get_leads(page=page, page_size=page_size, org_id=current_user.id, search=search, filters=filters)
     return result
 
 
@@ -253,6 +297,96 @@ async def enrich_lead(
         "message": "Lead enrichment job enqueued",
         "lead_id": str(lead_id),
         "task_id": task.id
+    }
+
+
+@router.get("/{lead_id}/score")
+async def get_lead_score(
+    lead_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Return the current LeadScore for a lead."""
+    from ..models.lead_score import LeadScore
+
+    lead_service = LeadService(db)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    score = db.query(LeadScore).filter(LeadScore.contact_id == lead_id).first()
+    if not score:
+        raise HTTPException(status_code=404, detail="No score found for this lead")
+
+    return {
+        "lead_id": str(lead_id),
+        "person_confidence": score.person_confidence,
+        "email_confidence": score.email_confidence,
+        "overall_confidence": score.overall_confidence,
+        "send_eligibility": score.send_eligibility,
+        "reason": score.reason,
+        "scored_at": score.created_at,
+    }
+
+
+@router.post("/{lead_id}/rescore", status_code=200)
+async def rescore_lead(
+    lead_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Recompute and persist the LeadScore for a lead."""
+    from ..models.lead_score import LeadScore
+    from ..models.contact_email import ContactEmail
+    from ..services.email_validation import validate_email_address
+    from ..services.lead_scoring import calculate_lead_score
+
+    lead_service = LeadService(db)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    # Use the primary email from ContactEmail if available, fallback to lead.email
+    contact_email = (
+        db.query(ContactEmail)
+        .filter(ContactEmail.contact_id == lead_id)
+        .order_by(ContactEmail.created_at.asc())
+        .first()
+    )
+    email_address = (contact_email.email if contact_email else lead.email) or ""
+    email_source = (contact_email.source if contact_email else "unknown") or "unknown"
+
+    validation_data = validate_email_address(email_address)
+    score_data = calculate_lead_score(
+        contact=lead,
+        email_data=validation_data,
+        email_source=email_source
+    )
+
+    score = db.query(LeadScore).filter(LeadScore.contact_id == lead_id).first()
+    if score:
+        score.person_confidence = score_data["person_confidence"]
+        score.email_confidence = score_data["email_confidence"]
+        score.overall_confidence = score_data["overall_confidence"]
+        score.send_eligibility = score_data["send_eligibility"]
+        score.reason = score_data["reason"]
+    else:
+        score = LeadScore(
+            contact_id=lead_id,
+            **score_data
+        )
+        db.add(score)
+
+    db.commit()
+    db.refresh(score)
+
+    return {
+        "lead_id": str(lead_id),
+        "person_confidence": score.person_confidence,
+        "email_confidence": score.email_confidence,
+        "overall_confidence": score.overall_confidence,
+        "send_eligibility": score.send_eligibility,
+        "reason": score.reason,
     }
 
 

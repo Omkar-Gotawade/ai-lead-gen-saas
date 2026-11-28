@@ -3,6 +3,9 @@ from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
 from uuid import UUID
 from typing import Optional, List, Dict, Any
+from .company import CompanyResponse
+from .contact_email import ContactEmailResponse
+from .lead_score import LeadScoreResponse
 
 
 class LeadCreate(BaseModel):
@@ -20,6 +23,8 @@ class LeadCreate(BaseModel):
     job_title: Optional[str] = Field(None, max_length=200)
     seniority: Optional[str] = Field(None, max_length=50)
     company_size: Optional[str] = Field(None, max_length=50)
+    company_id: Optional[UUID] = None
+    source_url: Optional[str] = Field(None, max_length=1000)
 
 
 class LeadUpdate(BaseModel):
@@ -40,6 +45,8 @@ class LeadUpdate(BaseModel):
     do_not_contact: Optional[bool] = None
     is_do_not_contact: Optional[bool] = None
     dnc_reason: Optional[str] = Field(None, max_length=255)
+    company_id: Optional[UUID] = None
+    source_url: Optional[str] = Field(None, max_length=1000)
 
 
 class LeadResponse(BaseModel):
@@ -69,6 +76,13 @@ class LeadResponse(BaseModel):
     bounce_reason: Optional[str] = None
     bounced_at: Optional[datetime] = None
     created_at: datetime
+    
+    company_id: Optional[UUID] = None
+    source_url: Optional[str] = None
+    
+    company_relation: Optional[CompanyResponse] = None
+    emails_relation: Optional[List[ContactEmailResponse]] = None
+    score_relation: Optional[LeadScoreResponse] = None
 
     class Config:
         from_attributes = True

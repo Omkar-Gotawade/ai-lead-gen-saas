@@ -322,6 +322,18 @@ async def enqueue_leads_to_campaign(
             status_code=400,
             detail="One or more lead IDs are invalid or do not belong to you"
         )
+        
+    # Enforce Sprint 3 Send Eligibility Rules
+    from app.models.lead_score import SendEligibility
+    invalid_leads = [
+        lead.email for lead in leads 
+        if lead.send_eligibility != SendEligibility.SENDABLE.value
+    ]
+    if invalid_leads:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot enqueue leads that are not SENDABLE: {', '.join(invalid_leads)}"
+        )
     
     enqueued_count = 0
     from datetime import datetime

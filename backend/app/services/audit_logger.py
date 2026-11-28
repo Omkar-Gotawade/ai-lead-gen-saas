@@ -85,3 +85,46 @@ class AuditLogger:
             f"SECURITY_EVENT | type={event_type} | user_id={user_id} | "
             f"details={details} | timestamp={datetime.utcnow().isoformat()}"
         )
+
+    # ── Sprint 4: Discovery Event Logging ─────────────────────────────────────
+
+    @staticmethod
+    def log_discovery_event(
+        event: str,
+        job_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        details: Optional[str] = None,
+        **kwargs,
+    ) -> None:
+        """Structured logging for lead discovery pipeline events.
+
+        Events:
+            discovery_started, discovery_completed, discovery_failed,
+            company_discovered, contact_discovered, email_discovered,
+            verification_completed, hunter_fallback_used, hunter_failed,
+            lead_imported, job_cancelled, ssrf_blocked, duplicate_job_prevented
+        """
+        extra_parts = " | ".join(f"{k}={v}" for k, v in kwargs.items() if v is not None)
+        parts = [
+            f"DISCOVERY | event={event}",
+            f"job_id={job_id}" if job_id else None,
+            f"user_id={user_id}" if user_id else None,
+            f"details={details}" if details else None,
+            extra_parts if extra_parts else None,
+            f"timestamp={datetime.utcnow().isoformat()}",
+        ]
+        logger.info(" | ".join(p for p in parts if p))
+
+    @staticmethod
+    def log_hunter_usage(
+        job_id: str,
+        domain: str,
+        success: bool,
+        credits_used: int,
+        error: Optional[str] = None,
+    ) -> None:
+        """Log each Hunter API call for credit monitoring."""
+        logger.info(
+            "HUNTER_CALL | job_id=%s | domain=%s | success=%s | credits=%d | error=%s",
+            job_id, domain, success, credits_used, error or "",
+        )

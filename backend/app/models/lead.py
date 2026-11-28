@@ -1,8 +1,9 @@
 """Lead model for storing lead information."""
-from sqlalchemy import Column, String, DateTime, Text, Boolean, UniqueConstraint
+from sqlalchemy import Column, String, DateTime, Text, Boolean, UniqueConstraint, ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from datetime import datetime
 import uuid
+from sqlalchemy.orm import relationship
 from ..database import Base
 
 
@@ -20,11 +21,13 @@ class Lead(Base):
     last_name = Column(String(100), nullable=False)
     full_name = Column(String(200), nullable=False)
     email = Column(String(255), nullable=False, index=True)
+    company_id = Column(UUID(as_uuid=True), ForeignKey("companies.id"), nullable=True, index=True)
     company = Column(String(255), nullable=True)
     title = Column(String(255), nullable=True)
     industry = Column(String(255), nullable=True)
     phone = Column(String(50), nullable=True)
     source = Column(String(100), nullable=True)  # e.g., "csv_upload", "manual", "api"
+    source_url = Column(String(1000), nullable=True)
     enriched_data = Column(JSONB, nullable=True)  # Store enrichment data as JSON
     
     # v1: LinkedIn enrichment fields
@@ -50,13 +53,23 @@ class Lead(Base):
 
     # Sprint 2: Email enrichment fields
     email_status = Column(String(50), nullable=True)         # verified|public|likely|risky|invalid|catch_all|unknown
-    email_confidence = Column(String(10), nullable=True)     # "0"–"100" (stored as string for flexibility)
+    email_confidence = Column(Integer, nullable=True, default=0)  # 0–100 integer
     email_source = Column(String(100), nullable=True)        # crawled_public|pattern_mx|unknown
     contact_phone = Column(String(100), nullable=True)       # extracted from website/footer
     linkedin_profile = Column(String(1000), nullable=True)   # decision maker personal LinkedIn URL
     last_verified_at = Column(DateTime, nullable=True)
 
+    # Sprint 3: Confidence and Send Eligibility
+    confidence_reasons = Column(JSONB, nullable=True)        # List of reasons contributing to score
+    send_eligibility = Column(String(50), nullable=True)     # SENDABLE | VERIFY_REQUIRED | REJECTED
+    eligibility_reason = Column(String(1000), nullable=True) # Reason for the eligibility status
+
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relationships
+    company_relation = relationship("Company", backref="leads", foreign_keys=[company_id])
+    emails_relation = relationship("ContactEmail", backref="lead", cascade="all, delete-orphan")
+    score_relation = relationship("LeadScore", backref="lead", uselist=False, cascade="all, delete-orphan")
     
     def __repr__(self):
         return f"<Lead(id={self.id}, name={self.full_name}, email={self.email})>"

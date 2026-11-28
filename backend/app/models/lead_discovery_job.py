@@ -19,14 +19,22 @@ class LeadDiscoveryJob(Base):
     keywords = Column(String(500), nullable=False)
     location = Column(String(200), nullable=True)
     industry = Column(String(200), nullable=True)
+    # Sprint 2: ICP fields
+    job_title = Column(String(200), nullable=True)
+    company_size = Column(String(100), nullable=True)
     
-    # Job status: pending, running, completed, failed
+    # Job status: pending, running, completed, failed, cancelled
     status = Column(String(50), default="pending", nullable=False, index=True)
     
     # Statistics
     domains_found = Column(Integer, default=0)
     domains_crawled = Column(Integer, default=0)
     leads_created = Column(Integer, default=0)
+    # Sprint 2: lead quality breakdown
+    leads_sendable = Column(Integer, default=0)
+    leads_verify_required = Column(Integer, default=0)
+    leads_rejected = Column(Integer, default=0)
+    hunter_credits_used = Column(Integer, default=0)
     
     # Error tracking
     error_message = Column(String(1000), nullable=True)

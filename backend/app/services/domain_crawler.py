@@ -8,13 +8,61 @@ This service crawls company websites to extract:
 
 Crawls multiple pages: /, /about, /contact
 """
+import ipaddress
 import re
+import socket
 import time
 from typing import List, Optional, Dict
 from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 import logging
+
+
+# ─── SSRF Protection ─────────────────────────────────────────────────────────
+_BLOCKED_HOSTNAMES = frozenset({
+    "localhost", "ip6-localhost", "ip6-loopback",
+    "metadata.google.internal",   # GCP metadata
+    "169.254.169.254",             # AWS/Azure metadata
+    "100.100.100.200",             # Alibaba Cloud metadata
+})
+
+_PRIVATE_NETWORKS = [
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("169.254.0.0/16"),  # Link-local (AWS metadata)
+]
+
+
+def _is_safe_url(url: str) -> bool:
+    """Return True only if the URL is safe to fetch (no SSRF risk)."""
+    try:
+        parsed = urlparse(url)
+        # Only allow http/https
+        if parsed.scheme not in ("http", "https"):
+            return False
+        host = parsed.hostname or ""
+        if not host:
+            return False
+        if host.lower() in _BLOCKED_HOSTNAMES:
+            return False
+        # Resolve hostname to IP and check private ranges
+        try:
+            addr = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)[0][4][0]
+            ip = ipaddress.ip_address(addr)
+            for net in _PRIVATE_NETWORKS:
+                if ip in net:
+                    return False
+        except (socket.gaierror, ValueError):
+            # If we can't resolve, block to be safe
+            return False
+        return True
+    except Exception:
+        return False
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +143,12 @@ class DomainCrawler:
             # Ensure domain has protocol
             if not domain.startswith('http'):
                 domain = f"https://{domain}"
+
+            # ── SSRF check before any network I/O ────────────────────────────
+            if not _is_safe_url(domain):
+                result['error'] = f"Blocked: {domain} resolves to a private/restricted address"
+                logger.warning("SSRF_BLOCKED domain=%s", domain)
+                return result
             
             # Parse domain
             parsed = urlparse(domain)
