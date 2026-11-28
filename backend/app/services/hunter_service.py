@@ -112,8 +112,9 @@ class HunterService:
             resp.raise_for_status()
             data = resp.json().get("data", {}) or {}
             result = data.get("result")
-            # Skip low confidence / risky guesses
-            if result in ("risky", "webmail"):
+            # Only skip provably undeliverable addresses — 'risky' is often a valid
+            # work email on a catch-all domain and should not be discarded.
+            if result == "undeliverable":
                 return None
             return data.get("email") or None
         except Exception as exc:
@@ -191,7 +192,9 @@ class HunterService:
             return None
 
         confidence = raw.get("confidence") or 0
-        if confidence < 30:
+        # Lower threshold: Hunter confidence 10+ is enough to attempt verification.
+        # Emails that don't pass SMTP/MX checks will be filtered out downstream.
+        if confidence < 10:
             return None
 
         return {

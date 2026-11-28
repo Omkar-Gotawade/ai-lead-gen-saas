@@ -395,6 +395,18 @@ export default function DiscoverLeadsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
                 </div>
+              ) : jobDone ? (
+                <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-surface-2 flex items-center justify-center">
+                    <Search className="w-5 h-5 text-ink-400" />
+                  </div>
+                  <p className="text-sm font-bold text-ink-700">No companies found</p>
+                  <p className="text-xs text-ink-400 max-w-xs">
+                    {jobStatus?.job?.error_message
+                      ? jobStatus.job.error_message
+                      : "The search returned no results for these keywords. Try broader terms, a different location, or a different industry."}
+                  </p>
+                </div>
               ) : null}
             </div>
           )}

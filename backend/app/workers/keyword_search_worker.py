@@ -374,7 +374,9 @@ def _find_dm_with_email(
             logger.warning("IcyPeas domain search failed for %s: %s", domain, exc)
 
     # ── C: Apify LinkedIn --> Hunter Email Finder ──────────────────────────────
-    # Last resort: get a verified name from LinkedIn, then look up their email
+    # Last resort: get a verified name from LinkedIn, then look up their email.
+    # Even if Hunter is rate-limited (429) we still preserve the DM's name and
+    # LinkedIn URL — email will be resolved via the crawl/pattern fallback below.
     if linkedin_svc:
         try:
             people = linkedin_svc.find_people_for_company(
@@ -382,11 +384,30 @@ def _find_dm_with_email(
             )
             if people:
                 people.sort(key=lambda p: _title_priority(p.get("title", "")))
+                best_linkedin_dm: Optional[dict] = None  # save best LinkedIn DM in case no email found
+
                 for candidate in people:
                     first = candidate.get("first_name", "")
                     last  = candidate.get("last_name", "")
                     if not first or not last:
                         continue
+
+                    # Keep the best (highest priority title) LinkedIn DM as fallback
+                    if best_linkedin_dm is None:
+                        best_linkedin_dm = {
+                            "name":     f"{first} {last}".strip(),
+                            "first":    first,
+                            "last":     last,
+                            "title":    candidate.get("title", ""),
+                            "linkedin": candidate.get("linkedin_url", ""),
+                            "email":    "",       # filled in by crawl/pattern fallback
+                            "email_source":  "pattern_mx",
+                            "email_status":  "likely",
+                            "is_deliverable": False,
+                            "hunter_score":  0,
+                            "catch_all":     False,
+                            "source":        "apify_linkedin",
+                        }
 
                     found_email = None
                     if hunter_svc:
@@ -412,10 +433,21 @@ def _find_dm_with_email(
                                 dm["name"], dm["email"], domain,
                             )
                             return dm
+
+                # Hunter couldn't find email (rate limited / not in DB),
+                # but we still have a real name + LinkedIn URL from Apify.
+                # Return the partial DM so the card and lead are still created.
+                if best_linkedin_dm:
+                    logger.info(
+                        "Returning LinkedIn-only DM %s at %s (no email yet — will use pattern/crawl)",
+                        best_linkedin_dm["name"], domain,
+                    )
+                    return best_linkedin_dm
+
         except Exception as exc:
             logger.warning("LinkedIn+Hunter lookup failed for %s: %s", domain, exc)
 
-    logger.info("No decision maker with deliverable email found for %s", domain)
+    logger.info("No decision maker found for %s", domain)
     return None
 
 
@@ -558,32 +590,26 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
             db.commit()
             return
 
-        # ── Deduplicate against previously discovered domains for this org ──────
-        domain_names = [c["domain"] for c in companies if c.get("domain")]
-        if domain_names:
-            existing_domains = db.query(DiscoveredDomain.domain).join(
-                LeadDiscoveryJob, LeadDiscoveryJob.id == DiscoveredDomain.discovery_job_id
-            ).filter(
-                LeadDiscoveryJob.org_id == job.org_id,
-                DiscoveredDomain.domain.in_(domain_names)
-            ).all()
-            
-            seen_set = {d[0] for d in existing_domains}
-            
-            if seen_set:
-                logger.info("Skipping %d already discovered domains: %s", len(seen_set), seen_set)
-                companies = [c for c in companies if c.get("domain") not in seen_set]
-                
-            # Limit to the requested max_results AFTER deduplication
-            companies = companies[:max_results]
+        # ── Deduplicate within this result set only (same domain from multiple sources) ──
+        # NOTE: We intentionally allow re-discovering domains from previous jobs.
+        # If the user runs the same search again, they should see results.
+        # Intra-job dedup only — remove duplicate domains within this single search result.
+        seen_in_batch: set[str] = set()
+        unique_companies: list[dict] = []
+        for c in companies:
+            d = c.get("domain", "")
+            if d and d not in seen_in_batch:
+                seen_in_batch.add(d)
+                unique_companies.append(c)
+        companies = unique_companies[:max_results]
 
-            if not companies:
-                job.status = "completed"
-                job.completed_at = datetime.utcnow()
-                job.error_message = "All found companies were already discovered in previous searches."
-                job.domains_found = 0
-                db.commit()
-                return
+        if not companies:
+            job.status = "completed"
+            job.completed_at = datetime.utcnow()
+            job.error_message = None
+            job.domains_found = 0
+            db.commit()
+            return
 
         job.domains_found = len(companies)
         db.commit()
@@ -775,24 +801,50 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
                 last  = name_parts[1] if len(name_parts) > 1 else ""
 
                 # ── Email assignment rules ────────────────────────────────────
-                # Only use a REAL verified/likely personal email.
-                # Never fall back to a pattern-generated guess (firstname@domain)
-                # or a generic role address (info@, contact@).
+                # Priority:
+                #   1. best_email from Hunter/IcyPeas/PDL (verified personal)
+                #   2. Any personal email crawled from the company website
+                #   3. Pattern-generated email (firstname@domain) as last resort
+                #
+                # catch_all and likely statuses are accepted — they are real
+                # addresses that simply couldn't be SMTP-probed, not invalid ones.
                 #
                 # IMPORTANT: leads.email is NOT NULL in the DB schema.
-                # If no verified personal email is found, skip creating the Lead
-                # row entirely — the DiscoveredDomain card is still saved so the
-                # user can see the decision maker in the UI and save them manually.
                 # ─────────────────────────────────────────────────────────────
                 lead_email: Optional[str] = None
 
                 if best_email and _is_personal_email(best_email):
                     lead_email = best_email
                 else:
-                    logger.info(
-                        "No verified personal email for %s @ %s — lead row skipped",
-                        dm["name"], domain,
-                    )
+                    # Fallback 1: personal crawled email from website
+                    crawled_personal = [
+                        e for e in company.get("public_emails", [])
+                        if _is_personal_email(e)
+                    ]
+                    if crawled_personal:
+                        lead_email = crawled_personal[0]
+                        email_status = verdicts.get(lead_email, {}).get("status", "likely")
+                        email_src = "crawled_public"
+                        logger.info(
+                            "Using crawled public email %s for %s @ %s",
+                            lead_email, dm["name"], domain,
+                        )
+                    else:
+                        # Fallback 2: first pattern email (educated guess)
+                        pattern_emails = company.get("pattern_emails", [])
+                        if pattern_emails:
+                            lead_email = pattern_emails[0]
+                            email_status = "likely"
+                            email_src = "pattern_mx"
+                            logger.info(
+                                "Using pattern email %s for %s @ %s",
+                                lead_email, dm["name"], domain,
+                            )
+                        else:
+                            logger.info(
+                                "No email found for %s @ %s — lead row skipped",
+                                dm["name"], domain,
+                            )
 
                 # Only create a Lead when we have a real email address
                 if lead_email:
