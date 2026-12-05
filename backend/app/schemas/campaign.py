@@ -69,6 +69,7 @@ class CampaignResponse(CampaignBase):
     id: UUID
     user_id: UUID
     status: str
+    steps_count: int = 0
     created_at: datetime
     updated_at: datetime
     
@@ -79,6 +80,27 @@ class CampaignResponse(CampaignBase):
 class CampaignWithSteps(CampaignResponse):
     """Campaign with its sequence steps."""
     steps: List[SequenceStepResponse] = []
+
+
+class CampaignPreflightFinding(BaseModel):
+    """A readiness check with its outcome and next step."""
+    check: str
+    title: str
+    severity: str
+    message: str
+    action_label: Optional[str] = None
+    action_path: Optional[str] = None
+
+
+class CampaignPreflightResponse(BaseModel):
+    """Campaign readiness summary returned before launch."""
+    campaign_id: UUID
+    ready: bool
+    blocker_count: int
+    warning_count: int
+    enrolled_count: int
+    sendable_count: int
+    findings: List[CampaignPreflightFinding]
 
 
 class GenerateSequenceRequest(BaseModel):

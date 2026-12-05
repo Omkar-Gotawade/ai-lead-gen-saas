@@ -3,6 +3,7 @@ from typing import Optional
 from uuid import UUID
 from datetime import datetime, timedelta
 import asyncio
+import re
 from app.celery_app import celery_app
 from app.database import SessionLocal
 from app.models.campaign import Campaign
@@ -126,20 +127,29 @@ def render_template(template: str, lead: Lead) -> str:
     Returns:
         Rendered template
     """
-    result = template
-    result = result.replace("{{first_name}}", lead.first_name or "")
-    result = result.replace("{{last_name}}", lead.last_name or "")
-    result = result.replace("{{company}}", lead.company or "")
-    result = result.replace("{{title}}", lead.title or "")
-    result = result.replace("{{email}}", lead.email or "")
-    
-    return result
+    values = {
+        "first_name": lead.first_name or "",
+        "last_name": lead.last_name or "",
+        "company": lead.company or "",
+        "title": lead.title or "",
+        "email": lead.email or "",
+        "phone": lead.phone or lead.contact_phone or "",
+    }
+    return re.sub(
+        r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}",
+        lambda match: values.get(match.group(1).lower(), match.group(0)),
+        template,
+    )
 
 def render_template_with_sender(template: str, lead: Lead, sender_name: str) -> str:
     """Render email template with lead data and sender name."""
     result = render_template(template, lead)
-    result = result.replace("{{sender_name}}", sender_name or "")
-    return result
+    return re.sub(
+        r"\{\{\s*sender_name\s*\}\}",
+        lambda _: sender_name or "",
+        result,
+        flags=re.IGNORECASE,
+    )
 
 
 @celery_app.task(name="run_sequence_step", bind=True)

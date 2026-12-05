@@ -59,7 +59,8 @@ function AISequenceBuilder({ isOpen, onClose, onSuccess }) {
       toast.success('AI Sequence generated successfully!');
       onSuccess(response.campaign_id);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to generate sequence. Please try again.');
+      const detail = err.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'AI sequence generation failed. Check your AI configuration and try again.');
     } finally {
       setLoading(false);
     }
@@ -102,6 +103,9 @@ function AISequenceBuilder({ isOpen, onClose, onSuccess }) {
           )}
 
           <form id="ai-builder-form" onSubmit={handleSubmit} className="space-y-6">
+            <p className="text-xs text-ink-500">
+              AI generation uses your configured provider and may consume API credits. The sequence is saved as a draft for your review.
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <Input
                 label="Product / Service Name"

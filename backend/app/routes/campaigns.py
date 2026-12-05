@@ -1,5 +1,6 @@
 """Campaign management routes."""
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Annotated
 from uuid import UUID
@@ -11,11 +12,14 @@ from app.models.campaign import Campaign, CampaignStatus
 from app.models.sequence_step import SequenceStep
 from app.models.campaign_lead import CampaignLead, CampaignLeadStatus
 from app.models.lead import Lead
+from app.models.lead_score import LeadScore
+from app.models.email_provider import EmailProviderSettings, ProviderType
 from app.schemas.campaign import (
     CampaignCreate,
     CampaignUpdate,
     CampaignResponse,
     CampaignWithSteps,
+    CampaignPreflightResponse,
     GenerateSequenceRequest,
     GenerateSequenceResponse,
     SequenceStepResponse
@@ -23,6 +27,9 @@ from app.schemas.campaign import (
 from app.services.auth import get_current_user
 from app.services.rate_limiter import enforce_rate_limit
 from app.services.sequence_generation_agent import generate_sequence
+from app.services.campaign_preflight import evaluate_campaign_preflight
+from app.services.campaign_guard import sent_today_count, strict_safe_mode_daily_cap
+from app.services.spam_check_service import get_user_sending_behavior
 
 router = APIRouter()
 
@@ -30,6 +37,80 @@ router = APIRouter()
 class EnqueueLeadsRequest(BaseModel):
     """Request to enqueue leads to a campaign."""
     lead_ids: List[str]
+
+
+def _campaign_preflight(db: Session, campaign: Campaign, current_user: User) -> dict:
+    steps = db.query(SequenceStep).filter(
+        SequenceStep.campaign_id == campaign.id
+    ).order_by(SequenceStep.step_index).all()
+
+    enrolled_leads = db.query(CampaignLead, Lead).join(
+        Lead, CampaignLead.lead_id == Lead.id
+    ).filter(
+        CampaignLead.campaign_id == campaign.id,
+        Lead.org_id == current_user.id,
+    ).all()
+
+    lead_score_eligibilities = {}
+    if enrolled_leads:
+        lead_ids = [lead.id for _, lead in enrolled_leads]
+        score_rows = db.query(LeadScore.contact_id, LeadScore.send_eligibility).filter(
+            LeadScore.contact_id.in_(lead_ids)
+        ).order_by(LeadScore.updated_at.desc()).all()
+        for contact_id, eligibility in score_rows:
+            lead_score_eligibilities.setdefault(contact_id, eligibility)
+
+    mailbox = db.query(EmailProviderSettings).filter(
+        EmailProviderSettings.user_id == current_user.id
+    ).first()
+    if mailbox and mailbox.provider_type == ProviderType.SMTP:
+        has_mailbox = bool(
+            mailbox.from_name
+            and mailbox.from_email
+            and mailbox.smtp_host
+            and mailbox.smtp_port
+            and mailbox.smtp_username
+            and mailbox.smtp_password_encrypted
+        )
+    elif mailbox and mailbox.provider_type == ProviderType.SENDGRID:
+        has_mailbox = bool(
+            mailbox.from_name
+            and mailbox.from_email
+            and mailbox.sendgrid_api_key_encrypted
+        )
+    else:
+        has_mailbox = False
+    sending_behavior = get_user_sending_behavior(db, current_user.id)
+    daily_limit = strict_safe_mode_daily_cap(db, current_user.id)
+
+    return evaluate_campaign_preflight(
+        campaign_id=campaign.id,
+        steps=steps,
+        enrolled_leads=enrolled_leads,
+        has_mailbox=has_mailbox,
+        sending_behavior=sending_behavior,
+        sent_today=sent_today_count(db, current_user.id),
+        daily_limit=daily_limit,
+        lead_score_eligibilities=lead_score_eligibilities,
+    )
+
+
+def _require_campaign_preflight_ready(db: Session, campaign: Campaign, current_user: User) -> None:
+    preflight = _campaign_preflight(db, campaign, current_user)
+    blockers = [
+        finding["message"]
+        for finding in preflight["findings"]
+        if finding["severity"] == "blocker"
+    ]
+    if blockers:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Campaign preflight found critical blockers. Resolve them before activating.",
+                "blockers": blockers,
+                "preflight": preflight,
+            },
+        )
 
 
 @router.get("/campaigns", response_model=List[CampaignResponse])
@@ -50,8 +131,39 @@ async def list_campaigns(
     campaigns = db.query(Campaign).filter(
         Campaign.user_id == current_user.id
     ).order_by(Campaign.created_at.desc()).all()
-    
+
+    if campaigns:
+        step_counts = dict(
+            db.query(SequenceStep.campaign_id, func.count(SequenceStep.id))
+            .filter(SequenceStep.campaign_id.in_([campaign.id for campaign in campaigns]))
+            .group_by(SequenceStep.campaign_id)
+            .all()
+        )
+        for campaign in campaigns:
+            campaign.steps_count = step_counts.get(campaign.id, 0)
+
     return campaigns
+
+
+@router.get(
+    "/campaigns/{campaign_id}/preflight",
+    response_model=CampaignPreflightResponse,
+)
+async def get_campaign_preflight(
+    campaign_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return read-only readiness checks for a campaign owned by the user."""
+    campaign = db.query(Campaign).filter(
+        Campaign.id == campaign_id,
+        Campaign.user_id == current_user.id,
+    ).first()
+
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+
+    return _campaign_preflight(db, campaign, current_user)
 
 
 @router.post("/campaigns", response_model=CampaignResponse)
@@ -138,12 +250,19 @@ async def generate_campaign_sequence(
         for step in steps_created:
             db.refresh(step)
 
-    except Exception as e:
+    except Exception as exc:
         import logging
         logger = logging.getLogger(__name__)
-        logger.error(f"Failed to generate AI sequence: {e}")
-        # Don't fail the request, return the campaign with 0 steps
-        # User will be directed to the editor and can add steps manually
+        logger.exception("Failed to generate AI sequence for campaign %s", db_campaign.id)
+        db.rollback()
+        persisted_campaign = db.query(Campaign).filter(Campaign.id == db_campaign.id).first()
+        if persisted_campaign:
+            db.delete(persisted_campaign)
+            db.commit()
+        raise HTTPException(
+            status_code=502,
+            detail="AI sequence generation failed. No campaign was created. Retry or create a draft campaign and add steps manually.",
+        ) from exc
 
     return GenerateSequenceResponse(
         campaign_id=db_campaign.id,
@@ -189,6 +308,7 @@ async def get_campaign(
         name=campaign.name,
         description=campaign.description,
         status=campaign.status.value,
+        steps_count=len(steps),
         created_at=campaign.created_at,
         updated_at=campaign.updated_at,
         steps=steps
@@ -228,7 +348,13 @@ async def update_campaign(
     if campaign_update.description is not None:
         campaign.description = campaign_update.description
     if campaign_update.status is not None:
-        campaign.status = CampaignStatus(campaign_update.status)
+        try:
+            requested_status = CampaignStatus(campaign_update.status)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Invalid campaign status") from exc
+        if requested_status == CampaignStatus.ACTIVE and campaign.status != CampaignStatus.ACTIVE:
+            _require_campaign_preflight_ready(db, campaign, current_user)
+        campaign.status = requested_status
     
     db.commit()
     db.refresh(campaign)
@@ -398,7 +524,9 @@ async def activate_campaign(
     
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
-    
+
+    _require_campaign_preflight_ready(db, campaign, current_user)
+
     # Update campaign status
     campaign.status = CampaignStatus.ACTIVE
     

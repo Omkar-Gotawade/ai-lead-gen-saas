@@ -181,8 +181,8 @@ export default function Mailboxes() {
             <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
               Outbound Infrastructure
             </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-xs text-ink-400 font-medium">Rotation Ready</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+            <span className="text-xs text-ink-400 font-medium">Mailbox setup</span>
           </div>
           <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
             Mailbox Management
@@ -273,7 +273,7 @@ export default function Mailboxes() {
             <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">
               Active Sending Accounts ({mailboxes.length})
             </h2>
-            <span className="text-xs text-brand-600 font-semibold">100% In Good Standing</span>
+            <span className="text-xs text-ink-400 font-semibold">Review authentication and sending health before launch</span>
           </div>
 
           {mailboxes.length === 0 ? (
@@ -281,7 +281,7 @@ export default function Mailboxes() {
               <EmptyState
                 icon={Mail}
                 title="No Mailboxes Connected Yet"
-                description="Connect an email account (Google Workspace, Microsoft 365, or Custom SMTP) to start sending high-deliverability outbound campaigns."
+                description="Connect an email account (Google Workspace, Microsoft 365, SendGrid, or Custom SMTP) before launching. You can draft campaigns and explore discovery before connecting."
                 action={{
                   label: 'Connect Sending Mailbox',
                   onClick: () => setShowModal(true)
@@ -555,6 +555,7 @@ export default function Mailboxes() {
                       placeholder="e.g. Omkar Gotawade"
                       value={form.from_name}
                       onChange={e => setForm({ ...form, from_name: e.target.value })}
+                      helperText="This is the sender name recipients will see."
                       required
                     />
                     <Input
@@ -563,6 +564,7 @@ export default function Mailboxes() {
                       placeholder="omkar@tryprosario.com"
                       value={form.from_email}
                       onChange={e => setForm({ ...form, from_email: e.target.value })}
+                      helperText="Use an address on the domain you intend to send from."
                       required
                     />
                   </div>
@@ -576,6 +578,7 @@ export default function Mailboxes() {
                             placeholder="smtp.gmail.com"
                             value={form.smtp_host}
                             onChange={e => setForm({ ...form, smtp_host: e.target.value })}
+                            helperText="Your provider's outgoing mail server."
                             required
                           />
                         </div>
@@ -603,6 +606,7 @@ export default function Mailboxes() {
                           placeholder="••••••••••••"
                           value={form.smtp_password}
                           onChange={e => setForm({ ...form, smtp_password: e.target.value })}
+                          helperText="Use an app password where your provider supports it."
                           required
                         />
                       </div>
@@ -624,6 +628,7 @@ export default function Mailboxes() {
                       placeholder="SG.xxxxxxxxxxxxx"
                       value={form.sendgrid_api_key}
                       onChange={e => setForm({ ...form, sendgrid_api_key: e.target.value })}
+                      helperText="Stored encrypted; never share this key in feedback or support messages."
                       required
                     />
                   )}
@@ -654,13 +659,13 @@ export default function Mailboxes() {
       {/* Disconnect Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}
-        onClose={() => setDeleteDialog({ isOpen: false, id: null })}
+        onCancel={() => setDeleteDialog({ isOpen: false, id: null })}
         onConfirm={handleDelete}
         title="Disconnect Mailbox"
-        description="Are you sure you want to remove this mailbox? Active campaigns using this address will be paused."
+        message="Are you sure you want to remove this mailbox? Active campaigns using this address may stop sending."
         confirmLabel="Disconnect"
-        variant="destructive"
-        isLoading={isDeleting}
+        variant="danger"
+        loading={isDeleting}
       />
     </div>
   );

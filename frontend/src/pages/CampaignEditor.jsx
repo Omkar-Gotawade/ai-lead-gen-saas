@@ -22,9 +22,14 @@ import {
   Copy,
   Check
 } from 'lucide-react';
-import { getCampaign, getCampaignLeads, updateCampaign } from '../api/campaigns';
+import {
+  activateCampaign,
+  getCampaign,
+  getCampaignLeads,
+  getCampaignPreflight,
+  updateCampaign,
+} from '../api/campaigns';
 import { getSequenceSteps, createSequenceStep, updateSequenceStep, deleteSequenceStep } from '../api/sequenceSteps';
-import api from '../api';
 
 import { Button, Input, Select, ConfirmDialog, Badge, Alert, EmptyState, LoadingSpinner } from '../components/ui';
 import { useToast } from '../context/ToastContext';
@@ -88,20 +93,32 @@ function CampaignEditor() {
   const [editingStep, setEditingStep] = useState(null);
   const [stepForm, setStepForm] = useState(STEP_FORM_DEFAULT);
   const [deleteStepId, setDeleteStepId] = useState(null);
-  const [healthScore, setHealthScore] = useState(null);
   const [copiedVar, setCopiedVar] = useState(null);
+  const [preflight, setPreflight] = useState(null);
+  const [preflightError, setPreflightError] = useState(null);
+  const [showLaunchConfirm, setShowLaunchConfirm] = useState(false);
+  const [isLaunching, setIsLaunching] = useState(false);
 
   const fetchCampaignData = useCallback(async () => {
     try {
       setLoading(true);
-      const [campaignData, stepsData, leadsData, healthRes] = await Promise.all([
+      const [campaignData, stepsData, leadsData, preflightResult] = await Promise.all([
         getCampaign(campaignId),
         getSequenceSteps(campaignId),
         getCampaignLeads(campaignId),
-        api.get('/api/deliverability/health').catch(() => ({ data: null }))
+        getCampaignPreflight(campaignId)
+          .then((data) => ({ data }))
+          .catch((requestError) => ({ error: requestError })),
       ]);
       setCampaign(campaignData);
-      if (healthRes.data) setHealthScore(healthRes.data);
+      if (preflightResult.error) {
+        const detail = preflightResult.error.response?.data?.detail;
+        setPreflight(null);
+        setPreflightError(typeof detail === 'string' ? detail : 'Campaign readiness could not be checked. Try again.');
+      } else {
+        setPreflight(preflightResult.data);
+        setPreflightError(null);
+      }
 
       const sorted = stepsData.sort((a, b) => a.step_index - b.step_index);
       setSteps(sorted);
@@ -116,8 +133,9 @@ function CampaignEditor() {
         }));
       }
       setError(null);
-    } catch {
-      setError('Failed to load campaign');
+    } catch (loadError) {
+      const detail = loadError.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Could not load this campaign. Check your connection and retry.');
     } finally {
       setLoading(false);
     }
@@ -199,6 +217,26 @@ function CampaignEditor() {
     }
   };
 
+  const handleLaunchCampaign = async () => {
+    if (isLaunching) return;
+    setIsLaunching(true);
+    try {
+      await activateCampaign(campaignId);
+      toast.success('Campaign launched. Sending will follow your configured safety limits.');
+      setShowLaunchConfirm(false);
+      await fetchCampaignData();
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      const message = typeof detail === 'string'
+        ? detail
+        : detail?.message || 'Campaign could not be launched. Review the preflight checks and try again.';
+      toast.error(message);
+      await fetchCampaignData();
+    } finally {
+      setIsLaunching(false);
+    }
+  };
+
   const copyVariable = (v) => {
     navigator.clipboard.writeText(v);
     setCopiedVar(v);
@@ -219,7 +257,8 @@ function CampaignEditor() {
       <div className="p-8 max-w-xl mx-auto">
         <div className="glass-card rounded-3xl p-8 text-center space-y-4">
           <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
-          <h2 className="text-lg font-bold text-ink-900">Campaign Not Found</h2>
+          <h2 className="text-lg font-bold text-ink-900">{error ? 'Campaign could not be loaded' : 'Campaign Not Found'}</h2>
+          {error && <p className="text-sm text-ink-500">{error}</p>}
           <Button onClick={() => navigate('/campaigns')}>Back to Campaigns</Button>
         </div>
       </div>
@@ -247,7 +286,9 @@ function CampaignEditor() {
               <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
                 Sequence Studio
               </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className={`w-1.5 h-1.5 rounded-full ${
+                campaign.status === 'active' ? 'bg-emerald-500 animate-pulse' : campaign.status === 'paused' ? 'bg-amber-500' : 'bg-ink-400'
+              }`} />
               <span className="text-xs text-ink-400 font-medium capitalize">{campaign.status}</span>
             </div>
             <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
@@ -282,6 +323,99 @@ function CampaignEditor() {
           ))}
         </div>
       </div>
+
+      <section className="glass-card rounded-3xl p-6 space-y-4" aria-labelledby="preflight-heading">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+              preflight?.ready ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'
+            }`}>
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 id="preflight-heading" className="text-sm font-bold text-ink-900">Review before sending</h2>
+              <p className="text-xs text-ink-500 mt-1">
+                Check your sequence, audience, mailbox, and recent sending risks before launch.
+              </p>
+            </div>
+          </div>
+          {campaign.status !== 'active' && (
+            <Button
+              onClick={() => setShowLaunchConfirm(true)}
+              disabled={!preflight?.ready || Boolean(preflightError)}
+              title={preflight?.ready ? 'Launch this campaign' : 'Resolve campaign preflight blockers before launch'}
+              icon={<Zap className="w-4 h-4" />}
+            >
+              Review & Launch
+            </Button>
+          )}
+        </div>
+
+        {preflightError ? (
+          <Alert variant="destructive">
+            <AlertCircle className="w-4 h-4" />
+            <AlertDescription>{preflightError}</AlertDescription>
+          </Alert>
+        ) : !preflight ? (
+          <div className="flex items-center gap-2 text-sm text-ink-500" role="status">
+            <LoadingSpinner size="sm" />
+            Checking campaign readiness…
+          </div>
+        ) : (
+          <>
+            <div className={`rounded-2xl p-4 border ${
+              preflight.ready
+                ? 'bg-emerald-500/5 border-emerald-500/20'
+                : 'bg-red-500/5 border-red-500/20'
+            }`} aria-live="polite">
+              <div className="flex items-center gap-2 text-sm font-bold text-ink-900">
+                {preflight.ready
+                  ? <CheckCircle className="w-4 h-4 text-emerald-600" />
+                  : <AlertCircle className="w-4 h-4 text-red-600" />}
+                {preflight.ready ? 'Ready to launch' : `${preflight.blocker_count} critical blocker${preflight.blocker_count === 1 ? '' : 's'} to resolve`}
+                {preflight.warning_count > 0 && (
+                  <span className="text-xs font-medium text-amber-600">
+                    · {preflight.warning_count} advisory warning{preflight.warning_count === 1 ? '' : 's'}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-ink-500 mt-1">
+                {preflight.sendable_count} eligible of {preflight.enrolled_count} enrolled contacts. Preflight checks readiness; it cannot guarantee inbox placement.
+              </p>
+            </div>
+
+            <ul className="space-y-2" aria-label="Campaign preflight findings">
+              {preflight.findings.map((finding) => {
+                const isBlocker = finding.severity === 'blocker';
+                const isWarning = finding.severity === 'warning';
+                const statusClass = isBlocker
+                  ? 'text-red-600'
+                  : isWarning
+                    ? 'text-amber-600'
+                    : 'text-emerald-600';
+                const StatusIcon = isBlocker || isWarning ? AlertCircle : CheckCircle;
+                return (
+                  <li key={finding.check} className="flex items-start gap-3 rounded-xl bg-surface-1 px-4 py-3">
+                    <StatusIcon className={`w-4 h-4 mt-0.5 shrink-0 ${statusClass}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-ink-800">{finding.title}</p>
+                      <p className="text-xs text-ink-500 mt-0.5">{finding.message}</p>
+                    </div>
+                    {finding.action_path && finding.action_label && (
+                      <Link
+                        to={finding.action_path}
+                        className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
+                      >
+                        {finding.action_label}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </section>
 
       {/* ── 2-Column Main Studio ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -590,12 +724,22 @@ function CampaignEditor() {
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!deleteStepId}
-        onClose={() => setDeleteStepId(null)}
+        onCancel={() => setDeleteStepId(null)}
         onConfirm={handleConfirmDelete}
         title="Delete Step"
-        description="Are you sure you want to remove this sequence step? Outbound queues will adjust automatically."
+        message="Are you sure you want to remove this sequence step? Outbound queues will adjust automatically."
         confirmLabel="Delete Step"
-        variant="destructive"
+        variant="danger"
+      />
+      <ConfirmDialog
+        isOpen={showLaunchConfirm}
+        onCancel={() => setShowLaunchConfirm(false)}
+        onConfirm={handleLaunchCampaign}
+        title="Launch this campaign?"
+        message="Eligible enrolled contacts may receive the first email as soon as the campaign worker picks it up. Existing daily limits and safety checks still apply."
+        confirmLabel="Launch campaign"
+        variant="primary"
+        loading={isLaunching}
       />
     </div>
   );

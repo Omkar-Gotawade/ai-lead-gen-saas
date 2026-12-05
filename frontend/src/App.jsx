@@ -13,6 +13,7 @@ const Login            = lazy(() => import('./pages/Login'))
 const Signup           = lazy(() => import('./pages/Signup'))
 const LandingPage      = lazy(() => import('./pages/LandingPage'))
 const Dashboard        = lazy(() => import('./pages/Dashboard'))
+const GettingStarted   = lazy(() => import('./pages/GettingStarted'))
 const Leads            = lazy(() => import('./pages/Leads'))
 const Campaigns        = lazy(() => import('./pages/Campaigns'))
 const CampaignEditor   = lazy(() => import('./pages/CampaignEditor'))
@@ -62,6 +63,7 @@ function App() {
                     }
                   >
                     <Route path="dashboard"          element={<Dashboard />} />
+                    <Route path="getting-started"     element={<GettingStarted />} />
                     <Route path="leads"              element={<Leads />} />
                     <Route path="discover-leads"     element={<DiscoverLeadsPage />} />
                     <Route path="campaigns"          element={<Campaigns />} />

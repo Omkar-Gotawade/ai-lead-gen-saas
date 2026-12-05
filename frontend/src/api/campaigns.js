@@ -33,6 +33,14 @@ export const getCampaign = async (campaignId) => {
 };
 
 /**
+ * Check whether a campaign is ready to launch
+ */
+export const getCampaignPreflight = async (campaignId) => {
+  const response = await api.get(`/api/campaigns/${campaignId}/preflight`);
+  return response.data;
+};
+
+/**
  * Update an existing campaign
  */
 export const updateCampaign = async (campaignId, campaignData) => {

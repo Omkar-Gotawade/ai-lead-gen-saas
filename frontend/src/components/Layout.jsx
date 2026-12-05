@@ -22,6 +22,7 @@ import {
   Command,
   Bell,
   Sparkles,
+  MessageSquare,
   ExternalLink,
   ChevronRight
 } from 'lucide-react'
@@ -29,6 +30,7 @@ import {
 /* ─── Navigation items ─────────────────────────────────────── */
 const mainNav = [
   { name: 'Dashboard',      to: '/dashboard',      icon: LayoutDashboard },
+  { name: 'Getting Started', to: '/getting-started', icon: Sparkles },
   { name: 'Leads',          to: '/leads',           icon: Users,          badge: 'Live' },
   { name: 'Discover',       to: '/discover-leads',  icon: Search,         badge: 'AI' },
   { name: 'Campaigns',      to: '/campaigns',       icon: Mail },
@@ -238,20 +240,27 @@ function Sidebar({ onClose }) {
         </div>
       </nav>
 
-      {/* Deliverability Health Live Widget */}
+      {/* Feedback and deliverability help */}
       <div className="px-3 py-2">
-        <div className="p-3 rounded-2xl bg-surface-1 border border-border-subtle text-xs">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-semibold text-ink-700 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Inbox Health
-            </span>
-            <span className="font-mono text-xs font-bold text-emerald-600">99.4%</span>
-          </div>
-          <div className="w-full bg-surface-3 rounded-full h-1.5 overflow-hidden">
-            <div className="bg-emerald-500 h-full rounded-full w-[99%]" />
-          </div>
-        </div>
+        <Link
+          to="/deliverability"
+          className="block p-3 rounded-2xl bg-surface-1 border border-border-subtle text-xs hover:border-brand-500/30 transition-colors"
+        >
+          <span className="font-semibold text-ink-700 flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
+            Sending health & risks
+          </span>
+          <span className="block text-[10px] text-ink-400 mt-1">Review measured account signals</span>
+        </Link>
+        <a
+          href={`mailto:${import.meta.env.VITE_FEEDBACK_EMAIL || ''}?subject=Feedback%20for%20Prosario&body=What%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%3F`}
+          className="mt-2 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-ink-600 hover:text-brand-600 hover:bg-surface-2 transition-colors"
+          aria-label="Send feedback about Prosario"
+          title="Send feedback"
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          Send feedback
+        </a>
       </div>
 
       {/* User footer */}
@@ -442,5 +451,4 @@ const Layout = () => {
 }
 
 export default Layout
-
 

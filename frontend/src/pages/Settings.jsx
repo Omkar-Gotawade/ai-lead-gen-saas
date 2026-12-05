@@ -290,7 +290,7 @@ const Settings = () => {
           <div className="p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20 flex items-start gap-3">
             <Sparkles className="w-4 h-4 text-brand-600 mt-0.5 shrink-0" />
             <p className="text-xs text-ink-700 leading-relaxed font-medium">
-              API keys are AES-256 encrypted before persistence. They power automatic sequence drafting, lead profile enrichment, and personalized icebreaker generation.
+              AI requests use your configured provider and may incur provider charges. Prospect details and your offer may be sent to that provider to generate research or copy; review its data and billing terms.
             </p>
           </div>
 
@@ -327,4 +327,3 @@ const Settings = () => {
 };
 
 export default Settings;
-

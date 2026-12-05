@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   Upload,
@@ -37,6 +38,7 @@ import Badge from '../components/ui/Badge';
 import { Alert, AlertDescription } from '../components/ui/Alert';
 
 const Leads = () => {
+  const navigate = useNavigate();
   const toast = useToast();
   /* ── Server-side search ───────────────────────────────────── */
   const [searchQuery, setSearchQuery] = useState('');
@@ -353,7 +355,12 @@ const Leads = () => {
                       <EmptyState
                         icon={Users}
                         title={searchQuery ? 'No Matching Leads Found' : 'No Leads In Database Yet'}
-                        description={searchQuery ? 'Try clearing your search filters.' : 'Add your first lead or import a CSV list.'}
+                        description={searchQuery ? 'Try clearing your search filters.' : 'Discover prospects from configured sources, add a lead manually, or import a CSV list.'}
+                        actions={searchQuery ? [] : [
+                          { label: 'Discover prospects', onClick: () => navigate('/discover-leads') },
+                          { label: 'Import CSV', onClick: () => setShowCSVModal(true), variant: 'outline' },
+                        ]}
+                        helpText={!searchQuery ? 'Only save contacts you have a lawful basis to contact. Check email eligibility before enrolling them.' : undefined}
                       />
                     </td>
                   </tr>
@@ -536,4 +543,3 @@ const Leads = () => {
 };
 
 export default Leads;
-

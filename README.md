@@ -20,9 +20,17 @@ This is an **ALPHA release** for controlled testing. Not recommended for product
 
 3. **Complete onboarding**:
    - Sign up at http://localhost:3000/signup
-   - Configure email provider in Settings
-   - Import leads from CSV
-   - Create your first campaign
+   - Open **Getting started** to create a draft campaign and explore the guided setup
+   - Discover prospects, then save only the contacts you want to keep
+   - Connect a mailbox and resolve campaign preflight blockers before launch
+
+## Campaign Preflight and Guided Setup
+
+The **Getting started** workspace walks through campaign creation, real prospect discovery, outreach preparation, readiness review, and monitoring. Lead discovery uses the configured integrations and may consume provider credits; results are added to your lead list only when you save them. AI-assisted research and draft generation do not send email.
+
+Campaign preflight checks sequence content and placeholders, enrolled-contact eligibility, mailbox configuration, known sending risks, and the current daily limit. Critical blockers prevent launch in both the UI and the API; advisory warnings can be reviewed before proceeding. Preflight is a readiness check, not a guarantee of inbox placement.
+
+The application-wide **Send feedback** link opens a prefilled email. Set `VITE_FEEDBACK_EMAIL` in the frontend environment to direct it to a support address.
 
 ## ⚠️ Known Limitations (Alpha)
 
