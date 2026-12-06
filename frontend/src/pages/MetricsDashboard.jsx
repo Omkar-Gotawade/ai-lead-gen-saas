@@ -46,7 +46,6 @@ ChartJS.register(
 
 export default function MetricsDashboard() {
   const { user, loading: authLoading } = useAuth();
-  const { isDark } = useTheme();
   const [overview, setOverview] = useState({
     emails_sent: 0,
     emails_delivered: 0,
@@ -83,9 +82,7 @@ export default function MetricsDashboard() {
       if (overviewRes.status === 'fulfilled' && overviewRes.value?.data) {
         setOverview(overviewRes.value.data);
       }
-      if (timelineRes.status === 'fulfilled' && timelineRes.value?.data) {
-        setTimeline(timelineRes.value.data);
-      }
+      setTimeline(timelineRes.status === 'fulfilled' ? timelineRes.value?.data ?? null : null);
       if (repliedRes.status === 'fulfilled' && repliedRes.value?.data?.leads) {
         setRepliedLeads(repliedRes.value.data.leads);
       }
@@ -111,20 +108,11 @@ export default function MetricsDashboard() {
     }
   }, [dateRange, period, user, authLoading]);
 
-  // Generate fallback timeline days if timeline is empty
-  const defaultDates = Array.from({ length: 14 }).map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (13 - i));
-    return d.toISOString().split('T')[0];
-  });
-
-  const chartData = timeline?.data?.length ? timeline.data : defaultDates.map(d => ({
-    date: d,
-    sent: 0,
-    delivered: 0,
-    replies: 0,
-    bounces: 0
-  }));
+  const chartData = timeline?.data ?? [];
+  const { isDark } = useTheme();
+  const chartInk = isDark ? '#ffffff' : '#151815';
+  const chartMuted = isDark ? '#bec8b8' : '#50594d';
+  const chartBorder = isDark ? '#303630' : '#d8dfd3';
 
   const timelineChartData = {
     labels: chartData.map(d => d.date),
@@ -132,8 +120,8 @@ export default function MetricsDashboard() {
       {
         label: 'Sent',
         data: chartData.map(d => d.sent),
-        borderColor: '#7c83fd',
-        backgroundColor: 'rgba(124, 131, 253, 0.1)',
+        borderColor: isDark ? '#b6ff00' : '#537516',
+        backgroundColor: 'rgba(182, 255, 0, 0.10)',
         tension: 0.4,
         pointRadius: 3,
         pointHoverRadius: 6,
@@ -143,8 +131,8 @@ export default function MetricsDashboard() {
       {
         label: 'Delivered',
         data: chartData.map(d => d.delivered),
-        borderColor: '#10b981',
-        backgroundColor: 'rgba(16, 185, 129, 0.05)',
+        borderColor: isDark ? '#a5aaa3' : '#687666',
+        backgroundColor: 'rgba(165, 170, 163, 0.05)',
         tension: 0.4,
         pointRadius: 3,
         pointHoverRadius: 6,
@@ -154,8 +142,9 @@ export default function MetricsDashboard() {
       {
         label: 'Replies',
         data: chartData.map(d => d.replies),
-        borderColor: '#f59e0b',
-        backgroundColor: 'rgba(245, 158, 11, 0.05)',
+        borderColor: chartInk,
+        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+        borderDash: [4, 3],
         tension: 0.4,
         pointRadius: 3,
         pointHoverRadius: 6,
@@ -187,15 +176,15 @@ export default function MetricsDashboard() {
           pointStyle: 'circle',
           padding: 16,
           font: { size: 11, weight: '600' },
-          color: isDark ? '#94a3b8' : '#64748b',
+          color: chartMuted,
         },
       },
       tooltip: {
-        backgroundColor: isDark ? '#151d30' : '#ffffff',
-        borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#e2e8f0',
+        backgroundColor: isDark ? '#151815' : '#ffffff',
+        borderColor: chartBorder,
         borderWidth: 1,
-        titleColor: isDark ? '#ffffff' : '#0a2540',
-        bodyColor: isDark ? '#cbd5e1' : '#475569',
+        titleColor: chartInk,
+        bodyColor: chartMuted,
         cornerRadius: 12,
         padding: 12,
       },
@@ -203,12 +192,12 @@ export default function MetricsDashboard() {
     scales: {
       y: {
         beginAtZero: true,
-        grid: { color: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' },
-        ticks: { font: { size: 10 }, color: isDark ? '#64748b' : '#94a3b8' },
+        grid: { color: chartBorder },
+        ticks: { font: { size: 10 }, color: chartMuted },
       },
       x: {
         grid: { display: false },
-        ticks: { font: { size: 10 }, color: isDark ? '#64748b' : '#94a3b8' },
+        ticks: { font: { size: 10 }, color: chartMuted },
       },
     },
   };
@@ -288,7 +277,7 @@ export default function MetricsDashboard() {
 
       {/* ── KPI Summary Cards ── */}
       {overview && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+        <div className="workspace-metrics grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-4">
           <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
               <span>Emails Sent</span>
@@ -364,7 +353,11 @@ export default function MetricsDashboard() {
           </div>
 
           <div className="h-72 w-full">
-            <Line data={timelineChartData} options={chartOptions} />
+            {chartData.length ? <Line data={timelineChartData} options={chartOptions} /> : (
+              <p className="grid h-full place-items-center text-center text-sm text-ink-600">
+                {timeline ? "No timeline activity for this date range." : "Timeline data is unavailable."}
+              </p>
+            )}
           </div>
         </div>
       )}

@@ -1,0 +1,191 @@
+html[data-theme="light"] {
+  --pc-light-backdrop: #f3f6ed;
+  --pc-light-edge: #cbd5c3;
+  --pc-light-line: #678146;
+  --pc-light-lift: 0 1px 2px rgb(21 24 21 / 8%), 0 14px 30px -16px rgb(32 48 24 / 32%);
+  --pc-grid:
+    linear-gradient(to right, rgb(66 97 13 / 13%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(66 97 13 / 13%) 1px, transparent 1px);
+}
+
+[data-theme="light"] .pc-header {
+  background: var(--pc-white);
+}
+
+[data-theme="light"] .prosario-command {
+  --pc-grid:
+    linear-gradient(to right, rgb(66 97 13 / 20%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(66 97 13 / 20%) 1px, transparent 1px);
+}
+
+[data-theme="light"] :is(.pc-faq, .pc-footer) {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-theme="light"] :is(.pc-faq, .pc-footer)::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background-image: var(--pc-grid);
+  background-size: 54px 54px;
+  background-position: center top;
+}
+
+[data-theme="light"] :is(.pc-hero, .pc-workflow, .pc-showcase, .pc-faq, .pc-final, .pc-footer)::before {
+  mask-image: radial-gradient(ellipse at center, #000 28%, rgb(0 0 0 / 50%) 70%, transparent);
+}
+
+[data-theme="light"] .pc-hero {
+  background:
+    radial-gradient(ellipse at 50% 64%, rgb(182 255 0 / 22%), transparent 52%),
+    radial-gradient(ellipse at 86% 12%, var(--pc-green), transparent 40%),
+    linear-gradient(var(--pc-white), var(--pc-light-backdrop));
+}
+
+[data-theme="light"] .pc-map::before {
+  background-image: radial-gradient(var(--pc-light-line) 1px, transparent 1px);
+  opacity: .45;
+}
+
+[data-theme="light"] .pc-orbit {
+  border-color: color-mix(in srgb, var(--pc-light-line) 55%, transparent);
+}
+
+[data-theme="light"] .pc-beam {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pc-light-line) 25%, transparent), var(--pc-light-line));
+  opacity: .9;
+}
+
+[data-theme="light"] .pc-beam::after {
+  background: var(--pc-accent);
+  box-shadow: 0 0 8px rgb(66 97 13 / 35%);
+}
+
+[data-theme="light"] .pc-node {
+  background: var(--pc-white);
+  border-color: var(--pc-light-edge);
+  box-shadow: var(--pc-light-lift);
+}
+
+[data-theme="light"] .pc-core-rim {
+  border-color: var(--pc-light-line);
+  background: linear-gradient(135deg, var(--pc-white) 12%, #e2ecd8 61%, #b6c7a7);
+  box-shadow: 0 8px 0 #aabc9b, 0 9px 0 var(--pc-light-line), 0 24px 44px var(--pc-shadow);
+}
+
+[data-theme="light"] .pc-core-face {
+  border-color: #a3b595;
+  background: radial-gradient(ellipse at 32% 24%, var(--pc-white), #e0ebd5);
+  box-shadow: inset 0 1px 3px rgb(32 48 24 / 16%);
+}
+
+[data-theme="light"] .pc-workflow {
+  background: radial-gradient(ellipse at 0 30%, var(--pc-green), transparent 48%), var(--pc-white);
+}
+
+[data-theme="light"] .pc-showcase {
+  background: radial-gradient(ellipse at 100% 0, #e6f0d8, transparent 58%), var(--pc-light-backdrop);
+}
+
+[data-theme="light"] .pc-faq details {
+  background: var(--pc-white);
+  border: 1px solid var(--pc-light-edge);
+  box-shadow: var(--pc-light-lift);
+}
+
+[data-theme="light"] :is(.pc-frame-top, .pc-tabs) {
+  background: var(--pc-charcoal);
+}
+
+[data-theme="light"] :is(.pc-flow-grid, .pc-showcase-frame) {
+  --pc-canvas: var(--pc-black);
+  --pc-charcoal: #151815;
+  --pc-border: #303630;
+  --pc-muted: #bec8b8;
+  --pc-accent: var(--pc-lime);
+  --pc-ink: var(--pc-white);
+  --ink-900: var(--pc-white);
+  --border-muted: var(--pc-border);
+  color: var(--pc-white);
+  color-scheme: dark;
+  background: var(--pc-black);
+  border-color: var(--pc-border);
+  box-shadow: var(--pc-light-lift);
+}
+
+[data-theme="light"] .pc-steps {
+  background: var(--pc-black);
+  border-color: var(--pc-border);
+}
+
+[data-theme="light"] :is(.pc-steps button[aria-current], .pc-tabs button[aria-selected="true"]) {
+  color: var(--pc-black);
+  background: var(--pc-lime);
+  box-shadow: inset 0 0 0 1px #85ac2d;
+}
+
+[data-theme="light"] :is(.pc-flow-panel, .pc-showcase-frame .pc-view) {
+  background: radial-gradient(ellipse at 100% 0, #203018, transparent 65%), var(--pc-black);
+}
+
+[data-theme="light"] .pc-flow-panel .pc-frame-top {
+  background: rgb(21 24 21 / 84%);
+}
+
+[data-theme="light"] .pc-flow-body :is(.pc-email, .pc-score) {
+  border-color: var(--pc-border);
+  border-inline-start: 3px solid var(--pc-lime);
+  background: var(--pc-charcoal);
+}
+
+[data-theme="light"] .pc-flow-body .pc-email small {
+  display: inline-flex;
+  padding: .2rem .5rem;
+  border-radius: 999px;
+  background: #203018;
+}
+
+[data-theme="light"] .pc-faq details {
+  border-radius: .75rem;
+  margin-block-end: .65rem;
+  padding-inline: 1rem;
+}
+
+[data-theme="light"] .pc-faq details[open] {
+  border-color: var(--pc-light-line);
+}
+
+[data-theme="light"] .workspace-shell .app-sidebar {
+  --sidebar-hover: #eaf2df;
+  --sidebar-selection: #e3f4c8;
+  --sidebar-selection-edge: #b8ce9a;
+}
+
+[data-theme="light"] .workspace-shell .workspace-main {
+  --pc-grid:
+    linear-gradient(to right, rgb(66 97 13 / 20%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(66 97 13 / 20%) 1px, transparent 1px);
+  background-color: var(--pc-light-backdrop);
+  background-image: var(--pc-grid), radial-gradient(ellipse at 95% 0, #e3efd5, transparent 55%);
+  background-size: 54px 54px, 54px 54px, auto;
+}
+
+[data-theme="light"] .workspace-shell .workspace-main :is(.glass-card, .dashboard-panel),
+[data-theme="light"] .auth-glass .auth-card {
+  background: var(--pc-white);
+  border-color: var(--pc-light-edge);
+  box-shadow: var(--pc-light-lift);
+}
+
+[data-theme="light"] .dashboard-overview .bg-blue-500 {
+  background: var(--pc-light-line);
+}
+
+[data-theme="light"] .auth-glass.auth-shell {
+  background-color: var(--pc-light-backdrop);
+  background-image: var(--pc-grid), radial-gradient(ellipse at 76% 35%, #e3efd5, transparent 58%);
+  background-size: 54px 54px, 54px 54px, auto;
+}

@@ -4,7 +4,6 @@ import { RotateCcw, Wrench } from 'lucide-react';
 import { checkSpam, generateEmail, sendTestEmail } from '../api/email';
 import SpamScoreCard from './SpamScoreCard';
 import IssueList from './IssueList';
-import { ConfirmDialog } from './ui';
 
 function normalizeForMatch(value) {
   if (!value) return '';
@@ -46,7 +45,6 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
   const [body, setBody] = useState('');
   const [loadingGenerate, setLoadingGenerate] = useState(false);
   const [loadingSend, setLoadingSend] = useState(false);
-  const [confirmSendTest, setConfirmSendTest] = useState(false);
   const [checkingSpam, setCheckingSpam] = useState(false);
   const [applyingFixes, setApplyingFixes] = useState(false);
   const [error, setError] = useState('');
@@ -169,19 +167,12 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
     }
   };
 
-  const handleSendTest = () => {
+  const handleSendTest = async () => {
     if (!subject || !body) {
       setError('Please generate an email first');
       return;
     }
-    if (!emailProviderConfigured) {
-      setError('Connect a mailbox before sending a test email.');
-      return;
-    }
-    setConfirmSendTest(true);
-  };
 
-  const handleConfirmSendTest = async () => {
     setLoadingSend(true);
     setError('');
     
@@ -195,10 +186,9 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
       setSuccess('Test email sent successfully!');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Test email could not be sent. Check the mailbox connection and try again.');
+      setError(err.response?.data?.detail || 'Failed to send test email');
     } finally {
       setLoadingSend(false);
-      setConfirmSendTest(false);
     }
   };
 
@@ -292,7 +282,7 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    {lead.research_notes ? 'Drafting personalized email…' : 'Researching prospect and drafting…'}
+                    Generating...
                   </>
                 ) : (
                   '✨ Generate Email with AI'
@@ -382,11 +372,10 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
             </button>
             <button
               onClick={handleSendTest}
-              disabled={loadingSend || !subject || !body || !emailProviderConfigured}
-              title={emailProviderConfigured ? 'Send this test to the selected lead' : 'Connect a mailbox to send a test'}
+              disabled={loadingSend || !subject || !body}
               className="px-4 py-2 bg-success text-white rounded-md hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
-              {loadingSend ? 'Sending...' : emailProviderConfigured ? 'Send Test' : 'Mailbox required'}
+              {loadingSend ? 'Sending...' : 'Send Test'}
             </button>
             <button
               onClick={handleSave}
@@ -398,16 +387,6 @@ export default function EmailComposer({ lead, onClose, onSend, emailProviderConf
           </div>
         </div>
       </div>
-      <ConfirmDialog
-        isOpen={confirmSendTest}
-        onCancel={() => setConfirmSendTest(false)}
-        onConfirm={handleConfirmSendTest}
-        title="Send a test email?"
-        message={`This sends the current draft to ${lead.email}. Confirm that you are authorized to email this address.`}
-        confirmLabel="Send test"
-        variant="primary"
-        loading={loadingSend}
-      />
     </div>,
     document.body
   );

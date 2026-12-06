@@ -2,6 +2,18 @@ import React, { useState } from 'react'
 import { Check, X, Sparkles, Zap, ChevronDown, ShieldCheck, ArrowRight, HelpCircle } from 'lucide-react'
 import Button from '../components/ui/Button'
 
+// FBIL reference rate published by RBI on 4 December 2026.
+const rupeesPerDollar = 93.0431
+const rupeeFormatter = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+})
+
+function formatRupees(dollars) {
+  return rupeeFormatter.format(dollars * rupeesPerDollar)
+}
+
 export default function Pricing() {
   const [isAnnual, setIsAnnual] = useState(true)
   const [openFaq, setOpenFaq] = useState(null)
@@ -9,9 +21,8 @@ export default function Pricing() {
   const plans = [
     {
       name: 'Starter',
-      price: isAnnual ? '$39' : '$49',
-      period: '/month',
-      billed: isAnnual ? 'Billed annually ($468/yr)' : 'Billed monthly',
+      annualMonthlyUsd: 39,
+      monthlyUsd: 49,
       description: 'Essential outbound infrastructure for early-stage teams & solo founders.',
       features: [
         { name: '500 verified emails / month', included: true },
@@ -28,9 +39,8 @@ export default function Pricing() {
     },
     {
       name: 'Growth',
-      price: isAnnual ? '$119' : '$149',
-      period: '/month',
-      billed: isAnnual ? 'Billed annually ($1,428/yr)' : 'Billed monthly',
+      annualMonthlyUsd: 119,
+      monthlyUsd: 149,
       description: 'High-volume engine for scaling sales teams and fast-growing startups.',
       badge: 'MOST POPULAR',
       popular: true,
@@ -48,9 +58,8 @@ export default function Pricing() {
     },
     {
       name: 'Enterprise / Scale',
-      price: isAnnual ? '$399' : '$499',
-      period: '/month',
-      billed: isAnnual ? 'Billed annually ($4,788/yr)' : 'Billed monthly',
+      annualMonthlyUsd: 399,
+      monthlyUsd: 499,
       description: 'Dedicated infrastructure for agencies and enterprise revenue orgs.',
       badge: 'UNLIMITED POWER',
       features: [
@@ -107,9 +116,11 @@ export default function Pricing() {
             Monthly
           </span>
           <button
+            type="button"
             onClick={() => setIsAnnual(!isAnnual)}
             className="w-12 h-6 rounded-full bg-brand-500 p-1 relative transition-colors focus:outline-none"
             aria-label="Toggle annual billing"
+            aria-pressed={isAnnual}
           >
             <div
               className={`w-4 h-4 rounded-full bg-white transition-transform ${
@@ -126,6 +137,7 @@ export default function Pricing() {
             </span>
           </div>
         </div>
+        <p className="text-xs text-ink-500">Estimated INR prices using the 4 Dec 2026 reference rate of ₹93.0431 per US dollar.</p>
       </div>
 
       {/* Pricing Cards Grid */}
@@ -155,13 +167,15 @@ export default function Pricing() {
               </div>
 
               <div className="mb-6 pb-6 border-b border-border-subtle">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-display text-4xl lg:text-5xl font-extrabold text-ink-900 tracking-tight">
-                    {plan.price}
+                <div className="flex flex-wrap items-baseline gap-1">
+                  <span className="font-display text-4xl xl:text-5xl font-extrabold text-ink-900 tracking-tight">
+                    {formatRupees(isAnnual ? plan.annualMonthlyUsd : plan.monthlyUsd)}
                   </span>
-                  <span className="text-sm font-medium text-ink-400">{plan.period}</span>
+                  <span className="text-sm font-medium text-ink-400">/month</span>
                 </div>
-                <div className="text-[11px] text-ink-400 font-medium mt-1">{plan.billed}</div>
+                <div className="text-[11px] text-ink-400 font-medium mt-1">
+                  {isAnnual ? `Billed annually (${formatRupees(plan.annualMonthlyUsd * 12)}/yr)` : 'Billed monthly'}
+                </div>
               </div>
 
               {/* Features list */}

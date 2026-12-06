@@ -6,6 +6,20 @@
 
 /* ─── CSS Custom Properties ─────────────────────────────────── */
 :root {
+  --pc-black: #080a08;
+  --pc-white: #fff;
+  --pc-lime: #b6ff00;
+  --pc-charcoal: #151815;
+  --pc-muted: #a5aaa3;
+  --pc-border: #303630;
+  --pc-green: #203018;
+  --pc-canvas: var(--pc-black);
+  --pc-ink: var(--pc-white);
+  --pc-accent: var(--pc-lime);
+  --pc-action-hover: var(--pc-white);
+  --pc-shadow: rgb(8 10 8 / 66%);
+  --pc-color-scheme: dark;
+  --pc-grid: linear-gradient(to right, rgb(165 170 163 / 10%) 1px, transparent 1px), linear-gradient(to bottom, rgb(165 170 163 / 10%) 1px, transparent 1px);
   --sidebar-w: 240px;
   --sidebar-collapsed-w: 64px;
   --topbar-h: 0px;
@@ -77,9 +91,22 @@
   --ink-900: #ffffff;
 
   /* Brand glow adjustments for dark */
-  --brand-glow: rgba(99, 91, 255, 0.35);
+  --brand-glow: rgb(41 79 118 / 22%);
   --brand-subtle: rgba(99, 91, 255, 0.15);
   --brand-border: rgba(140, 152, 255, 0.4);
+}
+
+[data-theme="light"] {
+  --pc-canvas: #fff;
+  --pc-charcoal: #f6f8f3;
+  --pc-ink: #151815;
+  --pc-muted: #50594d;
+  --pc-border: #d8dfd3;
+  --pc-green: #edf6df;
+  --pc-accent: #42610d;
+  --pc-action-hover: #a5eb00;
+  --pc-shadow: rgb(32 48 24 / 16%);
+  --pc-color-scheme: light;
 }
 
 /* ─── Base Resets ───────────────────────────────────────────── */
@@ -212,11 +239,11 @@
 
   /* Clean Button Utilities */
   .btn-primary-glow {
-    box-shadow: 0 4px 14px 0 rgba(99, 91, 255, 0.35);
+    box-shadow: 0 4px 14px 0 rgb(41 79 118 / 22%);
     transition: all 0.2s ease;
   }
   .btn-primary-glow:hover {
-    box-shadow: 0 6px 20px 0 rgba(99, 91, 255, 0.45);
+    box-shadow: 0 6px 20px 0 rgb(41 79 118 / 30%);
     transform: translateY(-1px);
   }
 
@@ -1020,3 +1047,178 @@
 }
 [data-theme="dark"] .auth-switch,
 [data-theme="dark"] .auth-security { color: var(--text-muted); }
+
+/* Shared theme for the signed-in workspace and authentication pages. */
+:is(.workspace-shell, .auth-glass) {
+  --surface-0: var(--pc-canvas);
+  --surface-1: var(--pc-charcoal);
+  --surface-2: var(--pc-green);
+  --surface-3: var(--pc-border);
+  --ink-50: var(--pc-canvas);
+  --ink-100: var(--pc-charcoal);
+  --ink-200: var(--pc-border);
+  --ink-300: var(--pc-border);
+  --ink-400: var(--pc-muted);
+  --ink-500: var(--pc-muted);
+  --ink-600: var(--pc-muted);
+  --ink-700: var(--pc-ink);
+  --ink-800: var(--pc-ink);
+  --ink-900: var(--pc-ink);
+  --text-primary: var(--pc-ink);
+  --text-secondary: var(--pc-muted);
+  --text-muted: var(--pc-muted);
+  --border-subtle: var(--pc-border);
+  --border-muted: var(--pc-border);
+  --border-active: var(--pc-lime);
+  --brand-glow: rgb(182 255 0 / 18%);
+  --brand-subtle: var(--pc-green);
+  --brand-border: var(--pc-lime);
+  color-scheme: var(--pc-color-scheme);
+  accent-color: var(--pc-accent);
+  color: var(--pc-ink);
+}
+
+body:has(.workspace-shell, .auth-glass) { background: var(--pc-canvas); }
+
+.workspace-shell .glass-card {
+  background: var(--pc-charcoal);
+  border: 1px solid var(--pc-border);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.workspace-shell .workspace-metrics > .glass-card {
+  background: linear-gradient(145deg, var(--pc-green), var(--pc-charcoal) 78%);
+}
+
+.workspace-shell :is(.text-brand-500, .text-brand-600, .text-brand-700, .text-brand-800) { color: var(--pc-accent); }
+.workspace-shell :is(.bg-brand-50, .bg-brand-100) { background: var(--pc-green); }
+.workspace-shell :is(.border-brand-200, .border-brand-300) { border-color: var(--pc-border); }
+
+.workspace-shell :is(button, a).bg-brand-500.text-white {
+  color: var(--pc-black);
+  background: var(--pc-lime);
+  box-shadow: none;
+}
+
+.workspace-shell :is(button, a).bg-brand-500.text-white:hover:not(:disabled) {
+  background: var(--pc-action-hover);
+}
+
+.workspace-shell :is(.app-sidebar-mark, .workspace-campaign-action) { box-shadow: none; }
+.workspace-shell .workspace-main :is(input, select, textarea) { color: var(--pc-ink); }
+.workspace-shell .workspace-main :is(input, textarea)::placeholder { color: var(--pc-muted); }
+
+.workspace-shell :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .workspace-shell :is(.text-ink-400, .text-ink-500, .text-ink-600) {
+  color: var(--pc-muted) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell .glass-card:hover { transform: none; }
+}
+
+.prosario-theme-toggle {
+  display: inline-grid;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--pc-border);
+  border-radius: .55rem;
+  color: var(--pc-ink);
+  background: var(--pc-charcoal);
+}
+
+.prosario-theme-toggle:hover {
+  color: var(--pc-accent);
+  border-color: var(--pc-accent);
+}
+
+.prosario-theme-toggle:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 2px;
+}
+
+/* Email verification styles for the desktop project. */
+.auth-success {
+  display: flex; align-items: flex-start; gap: 0.625rem;
+  background: #f0fdf4; border: 1px solid #bbf7d0;
+  color: #16a34a; border-radius: 10px; padding: 0.75rem 1rem;
+  font-size: 0.84rem; margin-bottom: 1.25rem;
+}
+.auth-notice {
+  display: flex; align-items: flex-start; gap: 0.625rem;
+  background: #eff6ff; border: 1px solid #bfdbfe;
+  color: #2563eb; border-radius: 10px; padding: 0.75rem 1rem;
+  font-size: 0.84rem; margin-bottom: 1.25rem;
+}
+.auth-email-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(99, 91, 255, 0.08);
+  border: 1px solid rgba(99, 91, 255, 0.2);
+  color: #635bff;
+  padding: 0.4rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-bottom: 1.25rem;
+  word-break: break-all;
+}
+.auth-code-input {
+  letter-spacing: 0.4em;
+  font-size: 1.3rem;
+  text-align: center;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace, monospace;
+}
+.auth-resend-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1rem;
+}
+.auth-resend-btn {
+  background: none;
+  border: none;
+  color: #635bff;
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.auth-resend-btn:hover:not(:disabled) {
+  text-decoration: underline;
+  color: #5449eb;
+}
+.auth-resend-btn:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+[data-theme="dark"] .auth-success {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+[data-theme="dark"] .auth-notice {
+  background: rgba(59, 130, 246, 0.1);
+  border-color: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+}
+[data-theme="dark"] .auth-email-badge {
+  background: rgba(99, 91, 255, 0.15);
+  border-color: rgba(99, 91, 255, 0.3);
+  color: #a5b4fc;
+}

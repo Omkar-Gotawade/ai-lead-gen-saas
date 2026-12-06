@@ -9,44 +9,52 @@ import {
 import Badge from "./ui/Badge"
 import Button from "./ui/Button"
 
+// ─── Email status config ─────────────────────────────────────────────────────
 const EMAIL_STATUS_CONFIG = {
-  VALID: {
-    label: "Valid",
+  verified: {
+    label: "Verified",
     color: "#10b981",
     bg: "rgba(16,185,129,0.12)",
     border: "rgba(16,185,129,0.25)",
     Icon: CheckCircle,
   },
-  RISKY: {
-    label: "Risky",
+  public: {
+    label: "Public",
+    color: "#3b82f6",
+    bg: "rgba(59,130,246,0.12)",
+    border: "rgba(59,130,246,0.25)",
+    Icon: Globe,
+  },
+  likely: {
+    label: "Likely",
     color: "#f59e0b",
     bg: "rgba(245,158,11,0.12)",
     border: "rgba(245,158,11,0.25)",
     Icon: ShieldAlert,
   },
-  INVALID: {
+  catch_all: {
+    label: "Catch-All",
+    color: "#8b5cf6",
+    bg: "rgba(139,92,246,0.12)",
+    border: "rgba(139,92,246,0.25)",
+    Icon: ShieldCheck,
+  },
+  risky: {
+    label: "Risky",
+    color: "#ef4444",
+    bg: "rgba(239,68,68,0.1)",
+    border: "rgba(239,68,68,0.2)",
+    Icon: ShieldX,
+  },
+  invalid: {
     label: "Invalid",
-    color: "#ef4444",
-    bg: "rgba(239,68,68,0.1)",
-    border: "rgba(239,68,68,0.2)",
-    Icon: ShieldX,
-  },
-  REJECTED: {
-    label: "Rejected",
-    color: "#ef4444",
-    bg: "rgba(239,68,68,0.1)",
-    border: "rgba(239,68,68,0.2)",
-    Icon: ShieldX,
-  },
-  UNVERIFIED: {
-    label: "Unverified",
     color: "#6b7280",
-    bg: "rgba(107,114,128,0.08)",
-    border: "rgba(107,114,128,0.12)",
-    Icon: HelpCircle,
+    bg: "rgba(107,114,128,0.1)",
+    border: "rgba(107,114,128,0.15)",
+    Icon: ShieldX,
   },
   unknown: {
-    label: "Unknown",
+    label: "Unverified",
     color: "#6b7280",
     bg: "rgba(107,114,128,0.08)",
     border: "rgba(107,114,128,0.12)",
@@ -245,24 +253,15 @@ export default function CompanyCard({ company, onSave, saving, onAddToCampaign }
                 {statusCfg.label}
               </span>
             </div>
-            {/* Email & Source */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1">
-                <span
-                  className="text-xs font-mono truncate"
-                  style={{ color: "#c4c8e8" }}
-                  title={company.best_email}
-                >
-                  {company.best_email}
-                </span>
-                <CopyButton text={company.best_email} />
-              </div>
-              {company.email_source && (
-                <div className="text-[10px] uppercase font-bold tracking-wider mt-0.5" style={{ color: "#6b7280" }}>
-                  Source: {company.email_source}
-                </div>
-              )}
-            </div>
+            {/* Email */}
+            <span
+              className="flex-1 text-xs font-mono truncate"
+              style={{ color: "#c4c8e8" }}
+              title={company.best_email}
+            >
+              {company.best_email}
+            </span>
+            <CopyButton text={company.best_email} />
           </div>
         ) : (
           <div className="flex items-center gap-2">

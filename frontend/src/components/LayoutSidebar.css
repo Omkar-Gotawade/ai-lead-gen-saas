@@ -1,0 +1,168 @@
+.workspace-shell {
+  height: 100dvh;
+  background: var(--pc-charcoal);
+}
+
+.workspace-shell .app-sidebar {
+  --sidebar-line: var(--pc-border);
+  --sidebar-text: var(--pc-muted);
+  --sidebar-accent: var(--pc-muted);
+  --sidebar-current: var(--pc-ink);
+  --sidebar-focus: var(--pc-accent);
+  --sidebar-glass: var(--pc-canvas);
+  --sidebar-hover: color-mix(in srgb, var(--pc-accent) 8%, var(--pc-charcoal));
+  --sidebar-selection: var(--pc-green);
+  --sidebar-selection-edge: color-mix(in srgb, var(--pc-accent) 24%, var(--pc-border));
+  background: var(--pc-charcoal);
+}
+
+.workspace-shell .app-sidebar-mark {
+  color: var(--pc-black);
+  background: var(--pc-lime);
+}
+
+.workspace-shell .workspace-main {
+  background:
+    var(--pc-grid),
+    radial-gradient(ellipse at 92% 0%, var(--pc-green), transparent 50%),
+    var(--pc-canvas);
+  background-size: 54px 54px, auto, auto;
+}
+
+[data-theme="dark"] .workspace-shell .workspace-main {
+  background-color: var(--pc-canvas);
+  background-image: var(--pc-grid), radial-gradient(ellipse at 92% 0%, rgb(32 48 24 / 65%), transparent 50%);
+}
+
+.workspace-shell #main-content {
+  background: transparent !important;
+}
+
+.workspace-shell .workspace-main > header {
+  background: var(--pc-canvas);
+}
+
+@media (min-width: 768px) {
+  .workspace-shell {
+    height: calc(100dvh - 48px);
+    max-width: 1320px;
+    margin: 24px auto;
+    width: calc(100% - 48px);
+    padding: 8px;
+    border-radius: 28px;
+    border: 1px solid var(--pc-border);
+  }
+
+  .workspace-shell .workspace-main {
+    border-radius: 21px;
+  }
+
+  .workspace-shell .app-sidebar {
+    width: 12rem;
+  }
+
+  .workspace-shell .app-sidebar-header {
+    padding-inline: .625rem;
+  }
+}
+
+.app-sidebar-header {
+  border-block-end: 1px solid var(--sidebar-line);
+}
+
+.app-sidebar-divider {
+  border-block-start: 1px solid var(--sidebar-line);
+}
+
+.app-sidebar-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-sidebar-caption,
+.app-sidebar-control,
+.app-sidebar-icon {
+  color: var(--sidebar-accent);
+}
+
+.app-sidebar-control,
+.app-sidebar-icon,
+.app-sidebar-profile {
+  background: var(--sidebar-glass);
+}
+
+.app-sidebar-link {
+  color: var(--sidebar-text);
+}
+
+.app-sidebar-icon {
+  --sidebar-icon-tint: var(--pc-muted);
+  color: var(--sidebar-icon-tint);
+  background: color-mix(in srgb, var(--sidebar-icon-tint) 12%, var(--pc-canvas));
+}
+
+
+.app-sidebar-link[aria-current] .app-sidebar-icon {
+  color: var(--pc-black);
+  background: var(--pc-lime);
+}
+
+.app-sidebar-control:hover,
+.app-sidebar-profile:hover,
+.app-sidebar-link:not([aria-current]):hover {
+  color: var(--sidebar-current);
+  background-color: var(--sidebar-hover);
+}
+
+.app-sidebar-link:not([aria-current]):hover .app-sidebar-icon,
+.app-sidebar-link:not([aria-current]):focus-visible .app-sidebar-icon {
+  color: var(--sidebar-focus);
+  background: var(--sidebar-selection);
+}
+
+.app-sidebar-link[aria-current] {
+  color: var(--sidebar-current);
+  font-weight: 700;
+  background: linear-gradient(125deg, var(--sidebar-selection), var(--sidebar-glass));
+  box-shadow: inset 0 0 0 1px var(--sidebar-selection-edge);
+}
+
+.app-sidebar-link[aria-current]::before {
+  position: absolute;
+  inset: 22% auto 22% 0;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--sidebar-focus);
+  content: "";
+}
+
+.app-sidebar-profile {
+  color: var(--sidebar-current);
+  border-color: var(--sidebar-line);
+}
+
+.app-sidebar-profile:hover,
+.app-sidebar-profile[aria-expanded="true"] {
+  border-color: var(--sidebar-selection-edge);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-sidebar :is(.app-sidebar-link, .app-sidebar-icon, .app-sidebar-profile, .app-sidebar-control) {
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .app-sidebar-link svg {
+    transition: transform 160ms ease;
+  }
+
+  .app-sidebar-link:hover svg {
+    transform: translateX(1px);
+  }
+}
+
+.app-sidebar :is(a, button):focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}

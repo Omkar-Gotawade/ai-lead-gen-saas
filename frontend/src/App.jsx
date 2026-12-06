@@ -11,9 +11,9 @@ import Layout from './components/Layout'
 /* ─── Lazy-loaded pages for code splitting ──────────────────── */
 const Login            = lazy(() => import('./pages/Login'))
 const Signup           = lazy(() => import('./pages/Signup'))
+const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'))
 const LandingPage      = lazy(() => import('./pages/LandingPage'))
 const Dashboard        = lazy(() => import('./pages/Dashboard'))
-const GettingStarted   = lazy(() => import('./pages/GettingStarted'))
 const Leads            = lazy(() => import('./pages/Leads'))
 const Campaigns        = lazy(() => import('./pages/Campaigns'))
 const CampaignEditor   = lazy(() => import('./pages/CampaignEditor'))
@@ -49,9 +49,10 @@ function App() {
             <Router>
               <Suspense fallback={<PageFallback />}>
                 <Routes>
-                  <Route path="/"       element={<AuthRoute><LandingPage /></AuthRoute>} />
-                  <Route path="/login"  element={<AuthRoute><Login /></AuthRoute>} />
-                  <Route path="/signup" element={<AuthRoute><Signup /></AuthRoute>} />
+                  <Route path="/"              element={<AuthRoute><LandingPage /></AuthRoute>} />
+                  <Route path="/login"         element={<AuthRoute><Login /></AuthRoute>} />
+                  <Route path="/signup"        element={<AuthRoute><Signup /></AuthRoute>} />
+                  <Route path="/verify-email"  element={<VerifyEmail />} />
 
                   {/* Internal App */}
                   <Route
@@ -63,7 +64,6 @@ function App() {
                     }
                   >
                     <Route path="dashboard"          element={<Dashboard />} />
-                    <Route path="getting-started"     element={<GettingStarted />} />
                     <Route path="leads"              element={<Leads />} />
                     <Route path="discover-leads"     element={<DiscoverLeadsPage />} />
                     <Route path="campaigns"          element={<Campaigns />} />

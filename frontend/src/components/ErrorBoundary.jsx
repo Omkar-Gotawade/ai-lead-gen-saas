@@ -20,11 +20,6 @@ class ErrorBoundary extends React.Component {
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
     this.setState({ errorInfo });
-    
-    // In production, send to monitoring service (e.g., Sentry)
-    if (process.env.NODE_ENV === 'production') {
-      // window.analytics?.track('Error', { error: error.message, stack: error.stack });
-    }
   }
 
   handleRefresh = () => {
@@ -51,15 +46,15 @@ class ErrorBoundary extends React.Component {
                 We've encountered an unexpected error. This has been logged and we'll look into it.
               </p>
               
-              {process.env.NODE_ENV === 'development' && this.state.error && (
-                <details className="mt-4 p-4 bg-slate-100 rounded-md text-sm">
-                  <summary className="cursor-pointer font-medium text-slate-700 mb-2">
-                    Error Details (Development Only)
+              {this.state.error && (
+                <details open className="mt-4 p-4 bg-slate-100 dark:bg-slate-800 rounded-md text-sm">
+                  <summary className="cursor-pointer font-medium text-slate-700 dark:text-slate-200 mb-2">
+                    Error Details
                   </summary>
                   <div className="mt-2 space-y-2">
                     <div>
                       <strong className="text-red-600">Error:</strong>
-                      <pre className="mt-1 text-xs overflow-auto">
+                      <pre className="mt-1 text-xs overflow-auto text-red-700 dark:text-red-400">
                         {this.state.error.toString()}
                       </pre>
                     </div>

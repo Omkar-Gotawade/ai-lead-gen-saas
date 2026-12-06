@@ -1,47 +1,46 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { useTheme } from '../context/ThemeContext'
+import ThemeToggle from './ui/ThemeToggle'
 import { useState, useEffect } from 'react'
 import CommandPalette from './CommandPalette'
+import './LayoutSidebar.css'
 import {
-  Users,
+  ContactRound,
   Search,
-  Mail,
-  BarChart2,
+  SendHorizontal,
+  ChartNoAxesColumnIncreasing,
   ShieldCheck,
   Settings,
+  SlidersHorizontal,
   LogOut,
   Menu,
   X,
-  LayoutDashboard,
-  Inbox,
+  PanelsTopLeft,
+  Mails,
+  Radar,
   ChevronDown,
-  Sun,
-  Moon,
   Plus,
   Command,
   Bell,
-  Sparkles,
-  MessageSquare,
+  WalletCards,
   ExternalLink,
   ChevronRight
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */
 const mainNav = [
-  { name: 'Dashboard',      to: '/dashboard',      icon: LayoutDashboard },
-  { name: 'Getting Started', to: '/getting-started', icon: Sparkles },
-  { name: 'Leads',          to: '/leads',           icon: Users,          badge: 'Live' },
-  { name: 'Discover',       to: '/discover-leads',  icon: Search,         badge: 'AI' },
-  { name: 'Campaigns',      to: '/campaigns',       icon: Mail },
-  { name: 'Deliverability', to: '/deliverability',  icon: ShieldCheck,    badge: '99%' },
-  { name: 'Mailboxes',      to: '/mailboxes',       icon: Inbox },
-  { name: 'Analytics',      to: '/metrics',         icon: BarChart2 },
+  { name: 'Dashboard',      to: '/dashboard',      icon: PanelsTopLeft },
+  { name: 'Leads',          to: '/leads',           icon: ContactRound },
+  { name: 'Discover',       to: '/discover-leads',  icon: Radar },
+  { name: 'Campaigns',      to: '/campaigns',       icon: SendHorizontal },
+  { name: 'Deliverability', to: '/deliverability',  icon: ShieldCheck },
+  { name: 'Mailboxes',      to: '/mailboxes',       icon: Mails },
+  { name: 'Analytics',      to: '/metrics',         icon: ChartNoAxesColumnIncreasing },
 ]
 
 const bottomNav = [
-  { name: 'Pricing & Plans', to: '/pricing', icon: Sparkles },
-  { name: 'Settings', to: '/settings', icon: Settings },
+  { name: 'Pricing & Plans', to: '/pricing', icon: WalletCards },
+  { name: 'Settings', to: '/settings', icon: SlidersHorizontal },
 ]
 
 const allNav = [...mainNav, ...bottomNav]
@@ -53,39 +52,6 @@ function getPageTitle(pathname) {
   return match?.name ?? 'Dashboard'
 }
 
-/* ─── Prosario Logo Mark ────────────────────────────────────── */
-function ProsarioMark({ size = 32 }) {
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: Math.round(size * 0.28),
-        background: 'linear-gradient(145deg, #7c6fff 0%, #635bff 60%, #5449eb 100%)',
-        boxShadow: '0 0 0 1px rgba(99,91,255,0.25), 0 2px 8px rgba(99,91,255,0.35)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-      }}
-    >
-      <span
-        style={{
-          fontFamily: 'Outfit, system-ui, sans-serif',
-          fontWeight: 800,
-          fontSize: Math.round(size * 0.52),
-          color: '#ffffff',
-          letterSpacing: '-0.04em',
-          lineHeight: 1,
-          userSelect: 'none',
-        }}
-      >
-        P
-      </span>
-    </div>
-  )
-}
-
 /* ─── Nav Item ──────────────────────────────────────────────── */
 function NavItem({ item, isActive, onClick }) {
   const Icon = item.icon
@@ -93,55 +59,15 @@ function NavItem({ item, isActive, onClick }) {
     <Link
       to={item.to}
       onClick={onClick}
-      className={`group relative flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 select-none ${
-        isActive
-          ? 'text-brand-600 font-semibold'
-          : 'text-ink-500 hover:text-ink-900'
-      }`}
-      style={
-        isActive
-          ? { background: 'rgba(99,91,255,0.08)', boxShadow: 'inset 0 0 0 1px rgba(99,91,255,0.18)' }
-          : {}
-      }
-      onMouseEnter={e => {
-        if (!isActive) e.currentTarget.style.background = 'var(--surface-2)'
-      }}
-      onMouseLeave={e => {
-        if (!isActive) e.currentTarget.style.background = 'transparent'
-      }}
+      aria-current={isActive ? 'location' : undefined}
+      className="app-sidebar-link relative flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] font-medium select-none"
     >
-      {/* Active brand left rail */}
-      {isActive && (
-        <span
-          className="absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-full"
-          style={{
-            background: 'linear-gradient(180deg, #7c6fff, #635bff)',
-            boxShadow: '0 0 10px rgba(99, 91, 255, 0.6)',
-          }}
-        />
-      )}
-
-      {/* Icon */}
-      <span
-        className={`w-5 h-5 shrink-0 flex items-center justify-center transition-colors duration-150 ${
-          isActive ? 'text-brand-600' : 'text-ink-400 group-hover:text-ink-600'
-        }`}
-      >
-        <Icon className="w-[16px] h-[16px]" strokeWidth={isActive ? 2.2 : 1.75} />
+      <span className="app-sidebar-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
+        <Icon aria-hidden="true" className="h-4 w-4" strokeWidth={1.8} />
       </span>
 
       <span className="truncate flex-1">{item.name}</span>
 
-      {/* Badge Pill */}
-      {item.badge && (
-        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-tight ${
-          isActive 
-            ? 'bg-brand-500 text-white' 
-            : 'bg-surface-2 text-ink-500 group-hover:bg-surface-3 group-hover:text-ink-700'
-        }`}>
-          {item.badge}
-        </span>
-      )}
     </Link>
   )
 }
@@ -149,7 +75,6 @@ function NavItem({ item, isActive, onClick }) {
 /* ─── Sidebar ───────────────────────────────────────────────── */
 function Sidebar({ onClose }) {
   const { logout, user } = useAuth()
-  const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -170,45 +95,31 @@ function Sidebar({ onClose }) {
 
   return (
     <aside
-      className="flex flex-col w-64 h-full sidebar-scroll overflow-y-auto"
-      style={{
-        background: 'var(--surface-0)',
-        borderRight: '1px solid var(--border-subtle)',
-      }}
+      className="app-sidebar sidebar-scroll flex h-full w-64 flex-col overflow-y-auto"
     >
       {/* Wordmark & Theme Toggle */}
       <div
-        className="flex items-center justify-between px-4 h-[64px] shrink-0"
-        style={{ borderBottom: '1px solid var(--border-subtle)' }}
+        className="app-sidebar-header flex h-[64px] shrink-0 items-center justify-between px-4"
       >
-        <Link to="/dashboard" className="flex items-center gap-2.5 group">
-          <ProsarioMark size={30} />
-          <div className="flex flex-col">
-            <span
-              className="font-bold text-[16px] tracking-tight text-ink-900 leading-tight"
-              style={{ fontFamily: 'Outfit, system-ui, sans-serif' }}
-            >
-              Prosario
-            </span>
-            <span className="text-[10px] text-brand-600 font-semibold uppercase tracking-wider">
-              Outbound OS
-            </span>
-          </div>
-        </Link>
-        
-        <div className="flex items-center gap-1">
-          <button
-            onClick={toggleTheme}
-            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="w-8 h-8 flex items-center justify-center rounded-xl text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-all"
+        <Link to="/dashboard" className="flex flex-col">
+          <span
+            className="font-bold text-[16px] tracking-tight text-ink-900 leading-tight"
+            style={{ fontFamily: 'Outfit, system-ui, sans-serif' }}
           >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </button>
-          
+            Prosario
+          </span>
+          <span className="app-sidebar-caption whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide">
+            Outbound OS
+          </span>
+        </Link>
+
+        <div className="flex items-center gap-1">
+          <ThemeToggle className="app-sidebar-control" />
+
           {onClose && (
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-xl text-ink-500 hover:text-ink-900 hover:bg-surface-2 transition-colors"
+              className="app-sidebar-control flex h-8 w-8 items-center justify-center rounded-xl"
               aria-label="Close navigation"
             >
               <X className="w-4 h-4" />
@@ -219,7 +130,7 @@ function Sidebar({ onClose }) {
 
       {/* Main nav */}
       <nav className="flex-1 px-3 pt-4 pb-2" aria-label="Main navigation">
-        <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
+        <p className="app-sidebar-caption mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em]">
           Platform
         </p>
         <div className="space-y-1">
@@ -228,9 +139,9 @@ function Sidebar({ onClose }) {
           ))}
         </div>
 
-        <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '14px 0 12px' }} />
+        <div className="app-sidebar-divider mb-3 mt-3.5" />
 
-        <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">
+        <p className="app-sidebar-caption mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em]">
           Management
         </p>
         <div className="space-y-1">
@@ -240,47 +151,20 @@ function Sidebar({ onClose }) {
         </div>
       </nav>
 
-      {/* Feedback and deliverability help */}
-      <div className="px-3 py-2">
-        <Link
-          to="/deliverability"
-          className="block p-3 rounded-2xl bg-surface-1 border border-border-subtle text-xs hover:border-brand-500/30 transition-colors"
-        >
-          <span className="font-semibold text-ink-700 flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
-            Sending health & risks
-          </span>
-          <span className="block text-[10px] text-ink-400 mt-1">Review measured account signals</span>
-        </Link>
-        <a
-          href={`mailto:${import.meta.env.VITE_FEEDBACK_EMAIL || ''}?subject=Feedback%20for%20Prosario&body=What%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%3F`}
-          className="mt-2 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-ink-600 hover:text-brand-600 hover:bg-surface-2 transition-colors"
-          aria-label="Send feedback about Prosario"
-          title="Send feedback"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          Send feedback
-        </a>
-      </div>
-
       {/* User footer */}
       <div
-        className="px-3 pb-4 shrink-0 pt-2"
-        style={{ borderTop: '1px solid var(--border-subtle)' }}
+        className="app-sidebar-divider shrink-0 px-3 pb-4 pt-2"
       >
         <div className="relative">
           <button
             onClick={() => setUserMenuOpen((v) => !v)}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-all duration-150 bg-surface-1/60 hover:bg-surface-2 border border-border-subtle"
+            className="app-sidebar-profile flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2"
             aria-expanded={userMenuOpen}
             aria-label="User menu"
           >
             {/* Avatar */}
             <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm"
-              style={{
-                background: 'linear-gradient(135deg, #635bff, #4f46e5)',
-              }}
+              className="app-sidebar-mark h-8 w-8 rounded-xl text-xs font-bold text-white"
             >
               {initial}
             </div>
@@ -347,7 +231,7 @@ const Layout = () => {
   }, [])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-surface-1">
+    <div className="workspace-shell flex h-screen overflow-hidden">
       {/* Global ⌘K Command Palette */}
       <CommandPalette
         isOpen={commandPaletteOpen}
@@ -382,8 +266,8 @@ const Layout = () => {
       </div>
 
       {/* Main area */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        
+      <div className="workspace-main flex flex-col flex-1 min-w-0 overflow-hidden">
+
         {/* Global Desktop & Mobile Topbar */}
         <header
           className="h-[64px] px-6 shrink-0 bg-surface-0 flex items-center justify-between z-10"
@@ -400,7 +284,7 @@ const Layout = () => {
             >
               <Menu className="w-5 h-5" strokeWidth={1.75} />
             </button>
-            
+
             <div className="flex items-center gap-2 text-sm">
               <span className="font-semibold text-ink-400 hidden sm:inline">Prosario</span>
               <ChevronRight className="w-3.5 h-3.5 text-ink-300 hidden sm:inline" />
@@ -413,7 +297,7 @@ const Layout = () => {
           {/* Right: Quick Action Launchpad */}
           <div className="flex items-center gap-3">
             {/* Quick search shortcut pill */}
-            <div 
+            <div
               onClick={() => setCommandPaletteOpen(true)}
               className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-1 border border-border-subtle text-xs text-ink-500 cursor-pointer hover:border-brand-500 hover:text-brand-600 transition-all select-none group"
             >
@@ -427,7 +311,7 @@ const Layout = () => {
             {/* + New Campaign Button */}
             <button
               onClick={() => navigate('/campaigns')}
-              className="btn-primary-glow bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"
+              className="workspace-campaign-action btn-primary-glow bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">New Campaign</span>
@@ -451,4 +335,3 @@ const Layout = () => {
 }
 
 export default Layout
-

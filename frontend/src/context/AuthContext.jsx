@@ -65,8 +65,22 @@ export const AuthProvider = ({ children }) => {
     return response
   }
 
-  const signup = async (email, password) => {
-    const response = await authAPI.register(email, password)
+  const signup = async (email, password, full_name) => {
+    const response = await authAPI.register(email, password, full_name)
+    return response
+  }
+
+  const verifyEmail = async (payload) => {
+    const response = await authAPI.verifyEmail(payload)
+    const { access_token } = response.data || {}
+    if (access_token) {
+      localStorage.setItem('token', access_token)
+      const userInfo = await fetchUserInfo()
+      if (userInfo) {
+        setUser(userInfo)
+        localStorage.setItem('user', JSON.stringify(userInfo))
+      }
+    }
     return response
   }
 
@@ -80,6 +94,7 @@ export const AuthProvider = ({ children }) => {
     user,
     login,
     signup,
+    verifyEmail,
     logout,
     loading,
     fetchUserInfo,

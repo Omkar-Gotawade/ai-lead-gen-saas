@@ -2,17 +2,23 @@ import api from './axios'
 
 // Authentication API
 export const authAPI = {
-  register: (email, password) =>
-    api.post('/auth/register', { email, password }),
+  register: (email, password, full_name) =>
+    api.post('/auth/register', { email, password, ...(full_name && { full_name }) }),
   
   login: (email, password) =>
     api.post('/auth/login', { email, password }),
+
+  verifyEmail: (payload) =>
+    api.post('/auth/verify-email', payload),
+
+  resendVerification: (email) =>
+    api.post('/auth/resend-verification', { email }),
 }
 
 // Leads API
 export const leadsAPI = {
-  getLeads: (page = 1, pageSize = 50, search = '', eligibilityFilter = '', confidenceFilter = '') =>
-    api.get('/leads', { params: { page, page_size: pageSize, ...(search && { search }), ...(eligibilityFilter && { send_eligibility: eligibilityFilter }), ...(confidenceFilter && { confidence: confidenceFilter }) } }),
+  getLeads: (page = 1, pageSize = 50, search = '') =>
+    api.get('/leads', { params: { page, page_size: pageSize, ...(search && { search }) } }),
   
   getLead: (id) =>
     api.get(`/leads/${id}`),

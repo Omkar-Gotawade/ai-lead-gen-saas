@@ -29,8 +29,7 @@ export function useCampaigns() {
       setCampaigns(data)
       setError(null)
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : 'Could not load campaigns. Check your connection and retry.')
+      setError('Failed to load campaigns')
     } finally {
       setLoading(false)
     }
@@ -40,10 +39,8 @@ export function useCampaigns() {
     try {
       const response = await axios.get('/api/email-provider/me')
       setHasEmailProvider(response.data !== null && response.data !== undefined)
-    } catch (err) {
+    } catch {
       setHasEmailProvider(false)
-      const detail = err.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : 'Mailbox status could not be checked. Campaigns can still be drafted, but launch readiness may be unavailable.')
     }
   }, [])
 

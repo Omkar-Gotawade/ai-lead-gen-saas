@@ -25,18 +25,18 @@ export default {
           2: 'var(--surface-2)',
           3: 'var(--surface-3)',
         },
-        // Brand accent — Blurple
+        // Brand accent — slate blue
         brand: {
-          50:  '#f0f5ff',
-          100: '#e5edff',
-          200: '#cddbfe',
-          300: '#b4c6fc',
-          400: '#8c98ff',
-          500: '#635bff',
-          600: '#5449eb',
-          700: '#4336d0',
-          800: '#3428a5',
-          900: '#2b2282',
+          50:  '#eff6fc',
+          100: '#e1effa',
+          200: '#c7def0',
+          300: '#aed0eb',
+          400: '#5d94be',
+          500: '#294f76',
+          600: '#234666',
+          700: '#183956',
+          800: '#132d47',
+          900: '#0d2235',
         },
         // Secondary accent - vibrant cyan/purple
         accent: {
