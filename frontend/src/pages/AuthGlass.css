@@ -1,0 +1,78 @@
+.auth-glass.auth-shell {
+  min-height: 100dvh;
+  background:
+    var(--pc-grid),
+    radial-gradient(ellipse at 72% 40%, var(--pc-green), transparent 56%),
+    var(--pc-canvas);
+  background-size: 54px 54px, auto, auto;
+}
+
+.auth-glass .auth-bg { display: none; }
+
+.auth-glass .auth-left {
+  background: var(--pc-canvas);
+  border-inline-end: 1px solid var(--pc-border);
+}
+
+.auth-glass .auth-right { background: transparent; }
+
+.auth-glass :is(.auth-logo-text, .auth-headline, .auth-card-title, .auth-label) { color: var(--pc-ink); }
+.auth-glass :is(.auth-card-subtitle, .auth-hero-desc, .auth-feature-item, .auth-switch, .auth-security) { color: var(--pc-muted); }
+
+.auth-glass .auth-card {
+  background: var(--pc-charcoal);
+  border: 1px solid var(--pc-border);
+  border-radius: 24px;
+  box-shadow: 0 18px 55px var(--pc-shadow);
+}
+
+.auth-glass :is(.auth-logo-icon, .auth-submit) {
+  color: var(--pc-black);
+  background: var(--pc-lime);
+  box-shadow: none;
+}
+
+.auth-glass .auth-submit:hover:not(:disabled) {
+  background: var(--pc-action-hover);
+  box-shadow: none;
+}
+
+.auth-glass .auth-headline-gradient {
+  background: none;
+  color: var(--pc-accent);
+  -webkit-text-fill-color: currentColor;
+}
+
+.auth-glass .auth-feature-icon {
+  color: var(--pc-accent);
+  background: var(--pc-green);
+  border: 1px solid var(--pc-border);
+}
+
+.auth-glass :is(.auth-switch-link, .auth-forgot, .auth-input-icon, .auth-security svg) { color: var(--pc-accent); }
+
+.auth-glass .auth-input {
+  color: var(--pc-ink);
+  background: var(--pc-canvas);
+  border-color: var(--pc-border);
+}
+
+.auth-glass .auth-input::placeholder { color: var(--pc-muted); }
+.auth-glass .auth-input:focus { border-color: var(--pc-accent); box-shadow: none; }
+.auth-glass :is(input, button, a):focus-visible { outline: 2px solid var(--pc-accent); outline-offset: 2px; }
+
+.auth-glass .auth-legal {
+  margin-top: .75rem;
+  color: var(--pc-muted);
+  font-size: .7rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.auth-glass .auth-legal a { color: var(--pc-accent); }
+
+.auth-theme-toggle {
+  position: absolute;
+  z-index: 3;
+  inset: 1rem 1rem auto auto;
+}

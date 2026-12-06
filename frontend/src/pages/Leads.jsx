@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   Upload,
@@ -38,15 +37,10 @@ import Badge from '../components/ui/Badge';
 import { Alert, AlertDescription } from '../components/ui/Alert';
 
 const Leads = () => {
-  const navigate = useNavigate();
   const toast = useToast();
   /* ── Server-side search ───────────────────────────────────── */
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
-  
-  // Filters
-  const [eligibilityFilter, setEligibilityFilter] = useState('');
-  const [confidenceFilter, setConfidenceFilter] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -61,7 +55,7 @@ const Leads = () => {
     canGoPrev, canGoNext,
     setPage,
     createLead, updateLead, deleteLead, uploadCSV, enrichLead,
-  } = useLeads(1, 50, debouncedSearchQuery, eligibilityFilter, confidenceFilter);
+  } = useLeads(1, 50, debouncedSearchQuery);
 
   const filteredLeads = leads; // Now directly backed by server-side search
 
@@ -144,17 +138,6 @@ const Leads = () => {
     return url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`;
   };
 
-  const handleBulkVerify = async () => {
-    if (selectedLeadIds.length === 0) return;
-    try {
-      const { data } = await api.post('/api/leads/bulk-verify', { lead_ids: selectedLeadIds });
-      toast.success(data.message || 'Verification queued.');
-      setSelectedLeadIds([]);
-    } catch (err) {
-      toast.error('Failed to queue verification.');
-    }
-  };
-
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
 
@@ -178,22 +161,13 @@ const Leads = () => {
 
         <div className="flex flex-wrap items-center gap-3">
           {selectedLeadIds.length > 0 && (
-            <>
-              <button
-                onClick={handleBulkVerify}
-                className="px-4 py-2.5 rounded-xl bg-surface-0 border border-brand-500/40 text-brand-600 hover:bg-brand-500/10 text-xs font-bold flex items-center gap-2 transition-all shadow-sm"
-              >
-                <ShieldCheck className="w-4 h-4 text-brand-600" />
-                <span>Verify ({selectedLeadIds.length})</span>
-              </button>
-              <button
-                onClick={() => setShowCampaignModal(true)}
-                className="px-4 py-2.5 rounded-xl bg-surface-0 border border-brand-500/40 text-brand-600 hover:bg-brand-500/10 text-xs font-bold flex items-center gap-2 transition-all shadow-sm"
-              >
-                <Zap className="w-4 h-4 text-brand-600" />
-                <span>Enroll ({selectedLeadIds.length}) in Campaign</span>
-              </button>
-            </>
+            <button
+              onClick={() => setShowCampaignModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-surface-0 border border-brand-500/40 text-brand-600 hover:bg-brand-500/10 text-xs font-bold flex items-center gap-2 transition-all shadow-sm"
+            >
+              <Zap className="w-4 h-4 text-brand-600" />
+              <span>Enroll ({selectedLeadIds.length}) in Campaign</span>
+            </button>
           )}
 
           <button
@@ -215,7 +189,7 @@ const Leads = () => {
       </div>
 
       {/* ── KPI Summary Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+      <div className="workspace-metrics grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-4">
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
             <span>Verified Contacts</span>
@@ -297,28 +271,6 @@ const Leads = () => {
             </button>
           )}
         </div>
-        <div className="flex gap-2">
-          <select 
-            value={eligibilityFilter}
-            onChange={(e) => setEligibilityFilter(e.target.value)}
-            className="px-3 py-2 text-xs rounded-xl bg-surface-0 border border-border-subtle text-ink-900 focus:outline-none focus:border-brand-500 font-medium"
-          >
-            <option value="">All Eligibility</option>
-            <option value="SENDABLE">Sendable</option>
-            <option value="VERIFY_REQUIRED">Verify Required</option>
-            <option value="REJECTED">Rejected</option>
-          </select>
-          <select 
-            value={confidenceFilter}
-            onChange={(e) => setConfidenceFilter(e.target.value)}
-            className="px-3 py-2 text-xs rounded-xl bg-surface-0 border border-border-subtle text-ink-900 focus:outline-none focus:border-brand-500 font-medium"
-          >
-            <option value="">Any Confidence</option>
-            <option value="90">90+ Confidence</option>
-            <option value="70">70+ Confidence</option>
-            <option value="50">50+ Confidence</option>
-          </select>
-        </div>
       </div>
 
       {/* ── Table Card ── */}
@@ -343,7 +295,6 @@ const Leads = () => {
                   <th className="px-6 py-4">Contact Profile</th>
                   <th className="px-6 py-4">Company & Domain</th>
                   <th className="px-6 py-4">Job Title</th>
-                  <th className="px-6 py-4">Eligibility</th>
                   <th className="px-6 py-4">Source</th>
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
@@ -355,12 +306,7 @@ const Leads = () => {
                       <EmptyState
                         icon={Users}
                         title={searchQuery ? 'No Matching Leads Found' : 'No Leads In Database Yet'}
-                        description={searchQuery ? 'Try clearing your search filters.' : 'Discover prospects from configured sources, add a lead manually, or import a CSV list.'}
-                        actions={searchQuery ? [] : [
-                          { label: 'Discover prospects', onClick: () => navigate('/discover-leads') },
-                          { label: 'Import CSV', onClick: () => setShowCSVModal(true), variant: 'outline' },
-                        ]}
-                        helpText={!searchQuery ? 'Only save contacts you have a lawful basis to contact. Check email eligibility before enrolling them.' : undefined}
+                        description={searchQuery ? 'Try clearing your search filters.' : 'Add your first lead or import a CSV list.'}
                       />
                     </td>
                   </tr>
@@ -403,24 +349,6 @@ const Leads = () => {
                       {/* Title */}
                       <td className="px-6 py-4 text-ink-500 text-xs">
                         {lead.title || '—'}
-                      </td>
-
-                      {/* Eligibility Badge */}
-                      <td className="px-6 py-4">
-                        <div className="flex flex-col gap-1 items-start">
-                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider ${
-                            lead.send_eligibility === 'SENDABLE' ? 'bg-emerald-500/10 text-emerald-600' :
-                            lead.send_eligibility === 'REJECTED' ? 'bg-red-500/10 text-red-600' :
-                            'bg-yellow-500/10 text-yellow-600'
-                          }`}>
-                            {lead.send_eligibility || 'UNVERIFIED'}
-                          </span>
-                          {lead.email_confidence > 0 && (
-                             <span className="text-[10px] text-ink-400 font-medium">
-                               Score: {lead.email_confidence}
-                             </span>
-                          )}
-                        </div>
                       </td>
 
                       {/* Source Badge */}

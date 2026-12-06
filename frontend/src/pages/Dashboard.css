@@ -1,0 +1,68 @@
+.dashboard-workspace {
+  --dashboard-panel: var(--pc-charcoal);
+  --dashboard-edge: var(--pc-border);
+}
+
+[data-theme="dark"] .dashboard-workspace {
+  --dashboard-panel: color-mix(in srgb, var(--pc-charcoal), var(--pc-black) 40%);
+}
+
+.dashboard-workspace .dashboard-panel {
+  border: 1px solid var(--dashboard-edge);
+  background: var(--dashboard-panel);
+}
+
+.dashboard-workspace .dashboard-refresh:not(:disabled):hover,
+.dashboard-workspace .dashboard-metric:hover {
+  border-color: var(--pc-accent);
+}
+
+.dashboard-overview[data-has-trend="true"] > .dashboard-panel {
+  min-width: 0;
+  background: linear-gradient(140deg, var(--pc-green), var(--dashboard-panel) 58%);
+}
+
+.dashboard-overview .bg-blue-500 { background: var(--pc-lime); }
+.dashboard-overview .bg-teal-500 { background: var(--pc-ink); }
+
+.dashboard-metric {
+  min-height: 9rem;
+  transition: border-color 150ms ease;
+}
+
+.dashboard-icon {
+  background: var(--pc-green);
+  color: var(--pc-accent);
+}
+
+.dashboard-status {
+  background: var(--pc-border);
+}
+
+.dashboard-workspace .dashboard-status[data-status="active"] {
+  background: var(--pc-green);
+  color: var(--pc-accent) !important;
+}
+
+.dashboard-link { color: var(--pc-accent); }
+
+.dashboard-workspace .dashboard-setup {
+  background: linear-gradient(100deg, var(--pc-green), var(--dashboard-panel) 70%);
+}
+
+.dashboard-workspace .dashboard-action {
+  color: var(--pc-black);
+  background: var(--pc-lime);
+}
+
+.dashboard-workspace .dashboard-action:hover { background: var(--pc-action-hover); }
+
+.dashboard-workspace .dashboard-mailbox {
+  background: linear-gradient(155deg, var(--dashboard-panel) 50%, var(--pc-green));
+}
+
+@media (min-width: 1120px) {
+  .dashboard-overview[data-has-trend="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  }
+}

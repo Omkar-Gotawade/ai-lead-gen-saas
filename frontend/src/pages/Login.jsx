@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import './AuthGlass.css'
+import ThemeToggle from '../components/ui/ThemeToggle'
+import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { Mail, ArrowRight, Shield, Zap, TrendingUp, Users } from 'lucide-react'
+import { authAPI } from '../api'
+import { Mail, ArrowRight, Shield, Zap, TrendingUp, Users, RefreshCw } from 'lucide-react'
 import PasswordInput from '../components/ui/PasswordInput'
 
 const FEATURES = [
@@ -18,29 +21,63 @@ const STATS = [
 ]
 
 export default function Login() {
-  const [email, setEmail]       = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError]       = useState('')
-  const [loading, setLoading]   = useState(false)
-  const { login }               = useAuth()
-  const navigate                = useNavigate()
+  const [email, setEmail]             = useState('')
+  const [password, setPassword]       = useState('')
+  const [error, setError]             = useState('')
+  const [isUnverified, setIsUnverified] = useState(false)
+  const [resending, setResending]     = useState(false)
+  const [resendSuccess, setResendSuccess] = useState('')
+  const [resendCountdown, setResendCountdown] = useState(0)
+  const [loading, setLoading]         = useState(false)
+  const { login }                     = useAuth()
+  const navigate                      = useNavigate()
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return
+    const timer = setInterval(() => {
+      setResendCountdown((prev) => prev - 1)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [resendCountdown])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setIsUnverified(false)
+    setResendSuccess('')
     setLoading(true)
     try {
       await login(email, password)
       navigate('/dashboard')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Invalid email or password')
+      const detail = err.response?.data?.detail || 'Invalid email or password'
+      setError(detail)
+      if (err.response?.status === 403 || detail.toLowerCase().includes('not verified')) {
+        setIsUnverified(true)
+      }
     } finally {
       setLoading(false)
     }
   }
 
+  const handleResend = async () => {
+    if (!email || resendCountdown > 0 || resending) return
+    setError('')
+    setResending(true)
+    try {
+      const res = await authAPI.resendVerification(email.trim())
+      setResendSuccess(res.data?.message || 'Verification email resent!')
+      setResendCountdown(60)
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to resend verification email.')
+    } finally {
+      setResending(false)
+    }
+  }
+
   return (
-    <div className="auth-shell">
+    <div className="auth-shell auth-glass">
+      <ThemeToggle className="auth-theme-toggle" />
       {/* ── Animated background ── */}
       <div className="auth-bg">
         <div className="auth-orb auth-orb-1" />
@@ -125,10 +162,74 @@ export default function Login() {
             <p className="auth-card-subtitle">Sign in to your account to continue</p>
           </div>
 
-          {error && (
+          {error && !isUnverified && (
             <div className="auth-error">
               <span>⚠</span>
               <span>{error}</span>
+            </div>
+          )}
+
+          {isUnverified && (
+            <div style={{
+              background: 'rgba(239, 68, 68, 0.08)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              borderRadius: 12,
+              padding: '1rem',
+              marginBottom: '1.25rem',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#dc2626', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem' }}>
+                <Mail size={16} />
+                <span>Email verification required</span>
+              </div>
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #4b5563)', margin: '0 0 0.75rem', lineHeight: 1.45 }}>
+                Please verify your email address to access your workspace. We sent a link and 6-digit code to your inbox.
+              </p>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resendCountdown > 0 || resending}
+                  className="auth-resend-btn"
+                  style={{
+                    background: '#635bff',
+                    color: '#ffffff',
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: 6,
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  <RefreshCw size={12} className={resending ? 'animate-spin' : ''} />
+                  {resendCountdown > 0
+                    ? `Resend in ${resendCountdown}s`
+                    : resending
+                    ? 'Sending...'
+                    : 'Resend Verification'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigate(`/verify-email?email=${encodeURIComponent(email)}`)}
+                  style={{
+                    background: 'none',
+                    border: '1px solid rgba(99, 91, 255, 0.3)',
+                    color: '#635bff',
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: 6,
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Enter 6-digit code
+                </button>
+              </div>
+
+              {resendSuccess && (
+                <p style={{ fontSize: '0.75rem', color: '#16a34a', marginTop: '0.5rem', fontWeight: 500 }}>
+                  ✓ {resendSuccess}
+                </p>
+              )}
             </div>
           )}
 

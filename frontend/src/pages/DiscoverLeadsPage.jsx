@@ -3,18 +3,20 @@ import {
   Search, MapPin, Briefcase, Globe, Clock,
   CheckCircle, AlertCircle, Loader2, ArrowRight,
   History, Building2, User, ChevronDown, ChevronUp,
-  Zap, Square, Users, CheckCircle2,
+  Zap, Square, Users, Mail, ShieldCheck, CheckCircle2,
   Sparkles, Layers
 } from "lucide-react"
 import api from "../api/axios"
-import { Button, Input, Badge, Alert, AlertDescription, EmptyState, ConfirmDialog } from "../components/ui"
+import { Button, Input, Badge, Alert, EmptyState } from "../components/ui"
 import CompanyCard from "../components/CompanyCard"
 
 // ─── Progress step labels ───────────────────────────────────────────────────
 const PROGRESS_STEPS = [
   { label: "Searching Companies…",     icon: Search },
   { label: "Reading Websites…",        icon: Globe },
-  { label: "Finding Decision Makers & Emails…", icon: Users },
+  { label: "Finding Decision Makers…", icon: Users },
+  { label: "Finding Contacts…",        icon: Mail },
+  { label: "Verifying Emails…",        icon: ShieldCheck },
   { label: "Preparing Results…",       icon: Zap },
 ]
 
@@ -32,10 +34,10 @@ function ProgressStepIndicator({ currentLabel }) {
             <div className="flex flex-col items-center shrink-0 min-w-[56px]">
               <div
                 className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all duration-300 ${
-                  done 
-                    ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30" 
-                    : current 
-                    ? "bg-brand-500 text-white shadow-md" 
+                  done
+                    ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30"
+                    : current
+                    ? "bg-brand-500 text-white shadow-md"
                     : "bg-surface-2 text-ink-400 border border-border-subtle"
                 }`}
               >
@@ -88,7 +90,7 @@ const statusVariant = (s) =>
   s === "completed" ? "success"
     : s === "failed" ? "destructive"
     : s === "cancelled" ? "secondary"
-    : s === "running" ? "info"
+    : s === "running" ? "default"
     : "secondary"
 
 export default function DiscoverLeadsPage() {
@@ -104,8 +106,6 @@ export default function DiscoverLeadsPage() {
   const [recentJobs, setRecentJobs] = useState([])
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [savingIds, setSavingIds] = useState(new Set())
-  const [showStartConfirm, setShowStartConfirm] = useState(false)
-  const [showStopConfirm, setShowStopConfirm] = useState(false)
   const pollRef = useRef(null)
 
   useEffect(() => {
@@ -125,9 +125,7 @@ export default function DiscoverLeadsPage() {
             if (cardRes.data && cardRes.data.length > 0) {
               setCompanyCards(cardRes.data)
             }
-          } catch (err) {
-            setError(err.response?.data?.detail || "Could not refresh discovered companies. Discovery is still running.")
-          }
+          } catch (_) {}
         }
 
         if (["completed", "failed", "cancelled"].includes(res.data.job.status)) {
@@ -137,7 +135,7 @@ export default function DiscoverLeadsPage() {
           fetchRecentJobs()
         }
       } catch (err) {
-        setError(err.response?.data?.detail || "Connection interrupted while checking discovery progress. Retrying automatically.")
+        console.error("Poll error:", err)
       }
     }, 3000)
     return () => clearInterval(pollRef.current)
@@ -149,23 +147,12 @@ export default function DiscoverLeadsPage() {
     try {
       const res = await api.get("/api/lead-discovery/", { params: { limit: 10 } })
       setRecentJobs(res.data)
-    } catch (err) {
-      setError(err.response?.data?.detail || "Could not load recent discovery runs.")
-    }
+    } catch (_) {}
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError(null)
-    if (!formData.keywords.trim()) {
-      setError("Enter a company type, role, or industry to start discovery.")
-      return
-    }
-    setShowStartConfirm(true)
-  }
-
-  const handleStartDiscovery = async () => {
-    if (loading) return
     setLoading(true)
     setJobStatus(null)
     setCompanyCards([])
@@ -180,8 +167,6 @@ export default function DiscoverLeadsPage() {
     } catch (err) {
       setError(err.response?.data?.detail || "Failed to start lead discovery")
       setLoading(false)
-    } finally {
-      setShowStartConfirm(false)
     }
   }
 
@@ -193,7 +178,6 @@ export default function DiscoverLeadsPage() {
       setJobStatus((prev) => prev ? { ...prev, job: res.data } : prev)
       clearInterval(pollRef.current)
       setLoading(false)
-      setShowStopConfirm(false)
       fetchRecentJobs()
     } catch (err) {
       setError(err.response?.data?.detail || "Failed to stop discovery")
@@ -211,14 +195,9 @@ export default function DiscoverLeadsPage() {
       try {
         const cardRes = await api.get(`/api/lead-discovery/${jobId}/companies`)
         setCompanyCards(cardRes.data || [])
-      } catch (err) {
-        setCompanyCards([])
-        setError(err.response?.data?.detail || "Could not load discovered companies for this run.")
-      }
+      } catch (_) { setCompanyCards([]) }
       window.scrollTo({ top: 0, behavior: "smooth" })
-    } catch (err) {
-      setError(err.response?.data?.detail || "Could not load this discovery run. Try again.")
-    }
+    } catch (_) { setError("Failed to load job details") }
   }
 
   const handleSaveLead = async (company) => {
@@ -267,7 +246,7 @@ export default function DiscoverLeadsPage() {
 
       {/* ── Main Studio Grid ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
+
         {/* Left: Discovery Search Studio (8 Cols) */}
         <div className="lg:col-span-8 space-y-6">
           <div className="glass-card rounded-3xl p-6 space-y-5">
@@ -343,9 +322,6 @@ export default function DiscoverLeadsPage() {
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
                 <span>{loading ? "Searching & Crawling Web..." : "Find Companies & Decision Makers"}</span>
               </button>
-              <p className="text-[11px] text-ink-400">
-                Searches use your configured discovery services and may consume API credits. Only prospects you save are added to your lead list.
-              </p>
             </form>
           </div>
 
@@ -354,27 +330,6 @@ export default function DiscoverLeadsPage() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-
-          <ConfirmDialog
-            isOpen={showStartConfirm}
-            onCancel={() => setShowStartConfirm(false)}
-            onConfirm={handleStartDiscovery}
-            title="Start a real prospect search?"
-            message="This starts a search using your configured discovery integrations and may consume API credits. Prospects are added to your account only when you choose Save Lead."
-            confirmLabel="Start discovery"
-            variant="primary"
-            loading={loading}
-          />
-          <ConfirmDialog
-            isOpen={showStopConfirm}
-            onCancel={() => setShowStopConfirm(false)}
-            onConfirm={handleStop}
-            title="Stop this discovery run?"
-            message="The live search will be cancelled. Results already found may remain available, but unfinished work will not continue."
-            confirmLabel="Stop discovery"
-            variant="danger"
-            loading={stopping}
-          />
 
           {/* ── Live Progress & Results ── */}
           {jobStatus && (
@@ -392,7 +347,7 @@ export default function DiscoverLeadsPage() {
                 <div className="flex items-center gap-2">
                   {isRunning && (
                     <button
-                      onClick={() => setShowStopConfirm(true)}
+                      onClick={handleStop}
                       disabled={stopping}
                       className="px-3 py-1 rounded-xl text-xs font-bold text-red-600 bg-red-500/10 hover:bg-red-500/20 transition-colors"
                     >
@@ -440,18 +395,6 @@ export default function DiscoverLeadsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
                 </div>
-              ) : jobDone ? (
-                <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-surface-2 flex items-center justify-center">
-                    <Search className="w-5 h-5 text-ink-400" />
-                  </div>
-                  <p className="text-sm font-bold text-ink-700">No companies found</p>
-                  <p className="text-xs text-ink-400 max-w-xs">
-                    {jobStatus?.job?.error_message
-                      ? jobStatus.job.error_message
-                      : "The search returned no results for these keywords. Try broader terms, a different location, or a different industry."}
-                  </p>
-                </div>
               ) : null}
             </div>
           )}
@@ -483,9 +426,9 @@ export default function DiscoverLeadsPage() {
                       <p className="text-xs font-bold text-ink-900 group-hover:text-brand-600 transition-colors truncate max-w-[140px]">
                         {job.keywords}
                       </p>
-                      <Badge variant={statusVariant(job.status)} size="xs" className="uppercase">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-bold text-[9px] uppercase">
                         {job.status}
-                      </Badge>
+                      </span>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-ink-400">
                       <span>{new Date(job.created_at).toLocaleDateString()}</span>

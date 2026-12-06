@@ -1,371 +1,250 @@
-import { useState, useEffect, useCallback } from 'react'
+import OutreachTrend from '../components/OutreachTrend'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Mail,
-  Users,
-  TrendingUp,
-  ShieldCheck,
-  ArrowRight,
-  Activity,
-  Inbox,
-  BarChart2,
-  AlertTriangle,
-  CheckCircle2,
-  Plus,
-  Sparkles,
-  Zap,
-  RefreshCw,
-  Clock,
-  Search as SearchIcon,
-  ChevronRight
-} from 'lucide-react'
-import api from '../api'
+import { ArrowRight, Inbox, Mail, MessageSquare, RefreshCw, ShieldCheck } from 'lucide-react'
+import api, { leadsAPI } from '../api'
+import { getCampaigns } from '../api/campaigns'
 import { useAuth } from '../context/AuthContext'
 import Button from '../components/ui/Button'
-import Badge from '../components/ui/Badge'
-import LoadingSpinner from '../components/ui/LoadingSpinner'
+import Skeleton from '../components/ui/Skeleton'
+import './Dashboard.css'
 
-/* ─── Helpers ────────────────────────────────────────────────── */
-function getGreeting() {
-  const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 17) return 'Good afternoon'
-  return 'Good evening'
-}
+const numberFormat = new Intl.NumberFormat()
+const linkStyle = 'dashboard-link inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500'
 
-function fmt(n) {
-  if (n === null || n === undefined) return '—'
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'k'
-  return String(n)
-}
-
-/* ─── Modern Stat Card with Micro-Sparkline ──────────────────── */
-function StatCard({ label, value, sub, change, trend = 'up', icon: Icon, to, accent = false }) {
-  const content = (
-    <div className="glass-card rounded-2xl p-5 flex flex-col justify-between h-full relative overflow-hidden group">
-      {/* Subtle top ambient glow */}
-      {accent && (
-        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-brand-400 to-brand-600 shadow-[0_0_12px_rgba(99,91,255,0.8)]" />
-      )}
-
-      <div className="flex items-start justify-between mb-3">
-        <span className="text-xs font-bold text-ink-500 uppercase tracking-wider">
-          {label}
-        </span>
-        {Icon && (
-          <div className="w-8 h-8 rounded-xl bg-brand-500/10 text-brand-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Icon className="w-4 h-4" />
-          </div>
-        )}
-      </div>
-
-      <div>
-        <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-            {value}
-          </span>
-          {change && (
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
-              <TrendingUp className="w-3 h-3" /> {change}
-            </span>
-          )}
-        </div>
-        {sub && (
-          <p className="text-xs text-ink-400 mt-1 font-medium truncate">
-            {sub}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-
-  if (to) {
-    return (
-      <Link to={to} className="block h-full transition-transform hover:-translate-y-0.5">
-        {content}
-      </Link>
-    )
+function getSetupAction(mailbox, leadCount, campaigns) {
+  if (mailbox === null) {
+    return {
+      label: 'Connect a mailbox',
+      description: 'Add a sending account to get started with outreach.',
+      to: '/mailboxes',
+    }
   }
-  return content
+  if (mailbox?.configured && leadCount === 0) {
+    return {
+      label: 'Import leads',
+      description: 'Add the contacts you want to reach in your first campaign.',
+      to: '/leads',
+      discoveryLink: true,
+    }
+  }
+  if (mailbox?.configured && leadCount > 0 && campaigns?.length === 0) {
+    return {
+      label: 'Create a campaign',
+      description: 'Build an email sequence for the leads in your workspace.',
+      to: '/campaigns',
+    }
+  }
 }
 
-/* ─── Quick Action Item ─────────────────────────────────────── */
-function QuickAction({ icon: Icon, label, desc, to }) {
+function requestValue(result) {
+  return result.status === 'fulfilled' ? result.value : undefined
+}
+
+function MetricCard({ label, value, detail, to, icon: Icon, loading }) {
   return (
     <Link
       to={to}
-      className="glass-card flex items-center gap-3.5 p-3.5 rounded-2xl group transition-all"
+      className="dashboard-panel dashboard-metric flex min-w-0 flex-col rounded-2xl p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
     >
-      <div className="w-10 h-10 rounded-xl bg-brand-500/10 text-brand-600 flex items-center justify-center shrink-0 group-hover:bg-brand-500 group-hover:text-white transition-colors duration-200">
-        <Icon className="w-5 h-5" />
+      <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink-700">
+        <span className="dashboard-icon rounded-xl p-2.5">
+          <Icon aria-hidden="true" className="h-4 w-4" />
+        </span>
+        {label}
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-bold text-ink-900 leading-tight group-hover:text-brand-600 transition-colors">
-          {label}
-        </p>
-        <p className="text-xs text-ink-400 mt-0.5 truncate">{desc}</p>
-      </div>
-      <ChevronRight className="w-4 h-4 text-ink-300 group-hover:text-brand-600 group-hover:translate-x-1 transition-all shrink-0" />
+      {loading ? <Skeleton className="h-8 w-20" /> : (
+        <>
+          <p className="break-words text-2xl font-bold tracking-tight tabular-nums text-ink-900 sm:text-3xl">{value}</p>
+          <p className="mt-1 text-sm text-ink-600">{detail}</p>
+        </>
+      )}
     </Link>
   )
 }
 
-/* ─── Dashboard Main ────────────────────────────────────────── */
 export default function Dashboard() {
   const { user } = useAuth()
-  const [health, setHealth] = useState(null)
-  const [mailbox, setMailbox] = useState(null)
-  const [campaignCount, setCampaignCount] = useState(null)
-  const [leadCount, setLeadCount] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState(null)
+  const [refresh, setRefresh] = useState(0)
+  const userId = user?.id
 
-  const firstName = user?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'there'
+  useEffect(() => {
+    if (!userId) return
+    const controller = new AbortController()
+    const config = { signal: controller.signal, timeout: 10000 }
 
-  const fetchAll = useCallback(async () => {
-    try {
-      setLoading(true)
-      const [healthRes, mbRes, campaignRes, leadRes] = await Promise.allSettled([
-        api.get('/api/deliverability/health'),
-        api.get('/api/email-provider/me'),
-        api.get('/api/campaigns'),
-        api.get('/leads', { params: { page: 1, page_size: 1 } }),
+    async function loadDashboard() {
+      const results = await Promise.allSettled([
+        api.get('/api/deliverability/health', config).then(response => response.data),
+        api.get('/api/email-provider/me', config).then(response => response.data),
+        api.get(`/api/metrics/org/${userId}/overview`, config).then(response => response.data),
+        leadsAPI.getLeads(1, 1, '', '', '', config).then(response => response.data.total),
+        getCampaigns(config),
       ])
-      if (healthRes.status === 'fulfilled') setHealth(healthRes.value.data)
-      if (mbRes.status === 'fulfilled' && mbRes.value.data) setMailbox(mbRes.value.data)
-      if (campaignRes.status === 'fulfilled') setCampaignCount(campaignRes.value.data.length)
-      if (leadRes.status === 'fulfilled') setLeadCount(leadRes.value.data.total)
-    } catch {
-      // handled
-    } finally {
-      setLoading(false)
+
+      if (controller.signal.aborted) return
+      const [health, mailbox, metrics, leadCount, campaigns] = results.map(requestValue)
+      setData({
+        userId, refresh, health, mailbox, metrics, leadCount, campaigns,
+        hasErrors: results.some(result => result.status === 'rejected'),
+      })
     }
-  }, [])
 
-  useEffect(() => { fetchAll() }, [fetchAll])
+    loadDashboard()
+    return () => controller.abort()
+  }, [userId, refresh])
 
-  const deliveryScore = health?.score
-  const scoreLabel = health
-    ? health.status === 'good' ? 'Good' : health.status === 'warning' ? 'Needs attention' : 'At risk'
-    : 'Not assessed'
-  const isNewWorkspace = campaignCount === 0 && leadCount === 0 && !mailbox
-  const healthItems = [
-    ['Mailbox connection', health?.checks?.provider_connection],
-    ['Warm-up guidance', health?.checks?.warmup],
-    ['Send success', health?.checks?.send_success],
-    ['Bounce rate', health?.checks?.bounce_rate],
-    ['Spam complaints', health?.checks?.spam_complaints],
-  ]
+  const current = data?.userId === userId && data?.refresh === refresh ? data : null
+  const loading = !current
+  const { health, mailbox, metrics, leadCount, campaigns, hasErrors } = current ?? {}
+  const setupAction = getSetupAction(mailbox, leadCount, campaigns)
+  const firstName = user?.full_name?.trim().split(/\s+/)[0] || user?.email?.split('@')[0]
+  const sentToday = health?.daily_limit?.sent
+  const dailyLimit = health?.daily_limit?.limit
+  const hasSendActivity = metrics?.emails_sent > 0
+  const replyRate = hasSendActivity && Number.isFinite(metrics.reply_rate) ? `${metrics.reply_rate}%` : '—'
+  const healthScore = Number.isFinite(health?.score) ? `${health.score}/100` : null
+  const healthWarnings = health?.warnings ?? []
 
-  if (loading) {
-    return (
-      <div className="flex h-[50vh] items-center justify-center">
-        <LoadingSpinner size="lg" text="Loading real-time outbound metrics..." />
-      </div>
-    )
+  let mailboxValue = 'Unavailable'
+  let mailboxDetail = 'Couldn’t load mailbox status'
+  if (mailbox === null) {
+    mailboxValue = 'Not connected'
+    mailboxDetail = 'Connect a sending account'
+  } else if (mailbox?.configured) {
+    mailboxValue = healthScore ?? 'Connected'
+    mailboxDetail = healthScore ? 'Deliverability health score' : 'Health score unavailable'
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
-
-      {/* ── Welcome Banner ── */}
-      <div className="glass-card rounded-3xl p-6 md:p-8 relative overflow-hidden bg-gradient-to-r from-surface-0 via-surface-0 to-brand-500/5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+    <div className="dashboard-workspace" aria-busy={loading}>
+      <div className="mx-auto max-w-7xl space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8">
+        <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
-                {getGreeting()}
-              </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs text-ink-400 font-medium">
-                {isNewWorkspace ? 'Your guided setup is ready' : 'Workspace overview'}
-              </span>
-            </div>
-            
-            <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-              {firstName} 👋
-            </h1>
-            
-            <p className="text-sm text-ink-500 mt-1 max-w-xl">
-              {mailbox
-                ? `A mailbox is connected at ${mailbox.from_email}. Review preflight and deliverability before sending.`
-                : 'Build campaigns and explore lead discovery before connecting a mailbox. Sending is gated until setup is complete.'}
-            </p>
-            <Link to="/getting-started" className="inline-flex items-center gap-1 mt-4 text-xs font-bold text-brand-600 hover:underline">
-              {isNewWorkspace ? 'Start the guided setup' : 'Continue setup'} <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">Outreach overview</h1>
+            {firstName && <p className="mt-1 text-sm text-ink-600">Welcome, {firstName}.</p>}
           </div>
-        </div>
-      </div>
+          <Button
+            variant="secondary"
+            className="dashboard-panel dashboard-refresh"
+            onClick={() => setRefresh(value => value + 1)}
+            disabled={loading}
+            icon={<RefreshCw aria-hidden="true" className="h-4 w-4" />}
+          >
+            Refresh
+          </Button>
+        </header>
 
-      {/* ── KPI Metric Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
-        <StatCard
-          label="Deliverability"
-          value={deliveryScore === undefined ? '—' : `${deliveryScore}%`}
-          sub={`Status: ${scoreLabel}`}
-          icon={ShieldCheck}
-          accent={true}
-          to="/deliverability"
-        />
-        <StatCard
-          label="Daily Sends"
-          value={health?.daily_limit?.limit !== undefined ? fmt(health.daily_limit.limit) : '—'}
-          sub={health?.daily_limit ? `${fmt(health.daily_limit.sent)} sent today · advisory limit` : 'Sending history unavailable'}
-          icon={Activity}
-          to="/deliverability"
-        />
-        <StatCard
-          label="Mailbox Sentinel"
-          value={mailbox ? 'Connected' : 'Not set up'}
-          sub={mailbox ? `via ${mailbox.provider_type?.toUpperCase()}` : 'Connect a mailbox before launch'}
-          icon={Inbox}
-          to="/mailboxes"
-        />
-        <StatCard
-          label="Conversion Insights"
-          value="—"
-          sub="Campaign analytics appear after sending"
-          icon={BarChart2}
-          to="/metrics"
-        />
-      </div>
-
-      {/* ── Main Grid ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-        {/* Quick Launchpad — 4 Cols */}
-        <div className="lg:col-span-4 space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">
-              Quick Launchpad
-            </h2>
-            <span className="text-[11px] text-brand-600 font-semibold">Shortcuts</span>
+        {loading && <p className="sr-only" role="status">Loading dashboard</p>}
+        {hasErrors && (
+          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-ink-800">
+            Some dashboard data couldn’t load. Select Refresh to retry.
           </div>
+        )}
 
-          <div className="space-y-3">
-            <QuickAction
-              icon={SearchIcon}
-              label="AI Lead Discovery"
-              desc="Search for companies and decision makers"
-              to="/discover-leads"
-            />
-            <QuickAction
-              icon={Users}
-              label="Manage Contacts"
-              desc="Filter, tag and enrich leads"
-              to="/leads"
-            />
-            <QuickAction
+        <div className="dashboard-overview grid gap-4" data-has-trend={Boolean(current && !setupAction)}>
+          {current && !setupAction && <OutreachTrend key={userId} userId={userId} />}
+          <section aria-label="Outreach metrics" className="dashboard-metrics grid gap-3 sm:grid-cols-3">
+            <MetricCard
+              label="Emails sent today"
+              value={Number.isFinite(sentToday) ? numberFormat.format(sentToday) : '—'}
+              detail={Number.isFinite(dailyLimit) ? `${numberFormat.format(dailyLimit)} suggested daily limit` : 'Send totals unavailable'}
+              to="/deliverability"
               icon={Mail}
-              label="Outbound Campaigns"
-              desc="Automated multi-step sequences"
-              to="/campaigns"
+              loading={loading}
             />
-            <QuickAction
-              icon={Inbox}
-              label="Mailbox Management"
-              desc="Configure the sender used at launch"
+            <MetricCard
+              label="Reply rate"
+              value={replyRate}
+              detail={metrics ? (hasSendActivity ? 'Last 30 days' : 'No send activity in the last 30 days') : 'Reply metrics unavailable'}
+              to="/metrics"
+              icon={MessageSquare}
+              loading={loading}
+            />
+            <MetricCard
+              label="Mailbox health"
+              value={mailboxValue}
+              detail={mailboxDetail}
               to="/mailboxes"
+              icon={Inbox}
+              loading={loading}
             />
-          </div>
+          </section>
         </div>
 
-        {/* Deliverability Sentinel & Health — 8 Cols */}
-        <div className="lg:col-span-8 space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">
-              Deliverability Sentinel
-            </h2>
-            <Link to="/deliverability" className="text-xs text-brand-600 font-semibold flex items-center gap-1 hover:underline">
-              View Detailed Audit <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <div className="glass-card rounded-3xl p-6 space-y-6">
-            
-            {/* Header with Domain Info */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-base font-bold text-ink-900">
-                    {mailbox ? mailbox.from_email.split('@')[1] : 'No sender domain configured'}
-                  </div>
-                  <div className="text-xs text-ink-400">
-                    {mailbox ? mailbox.from_email : 'No sending mailbox connected'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <span className={`px-3 py-1 rounded-full font-semibold text-xs flex items-center gap-1.5 ${
-                  health?.status === 'good'
-                    ? 'bg-emerald-500/10 text-emerald-600'
-                    : health?.status === 'warning'
-                      ? 'bg-amber-500/10 text-amber-600'
-                      : health?.status === 'critical'
-                        ? 'bg-red-500/10 text-red-600'
-                        : 'bg-surface-2 text-ink-500'
-                }`}>
-                  <span className="w-2 h-2 rounded-full bg-current" />
-                  {deliveryScore === undefined ? 'Health not assessed' : `Score: ${deliveryScore}/100 (${scoreLabel})`}
-                </span>
-              </div>
+        {setupAction && (
+          <section aria-labelledby="dashboard-setup" className="dashboard-panel dashboard-setup flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div>
+              <h2 id="dashboard-setup" className="text-base font-bold text-ink-900">Set up your first campaign</h2>
+              <p className="mt-1 text-sm text-ink-600">{setupAction.description}</p>
             </div>
-
-            {/* Health Checklist Items */}
-            {health ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {healthItems.map(([name, check]) => {
-                  const passed = check?.status === 'pass'
-                  const failed = check?.status === 'fail'
-                  const caution = check?.status === 'warning'
-                  return (
-                    <div key={name} className="p-3.5 rounded-2xl bg-surface-1 border border-border-subtle flex items-start gap-3">
-                      <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                        passed ? 'bg-emerald-500/10 text-emerald-600' : failed ? 'bg-red-500/10 text-red-600' : caution ? 'bg-amber-500/10 text-amber-600' : 'bg-surface-2 text-ink-500'
-                      }`}>
-                        {failed ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-bold text-ink-900 text-xs">{name}</div>
-                        <div className={`text-[11px] font-medium capitalize ${
-                          passed ? 'text-emerald-600' : failed ? 'text-red-600' : caution ? 'text-amber-600' : 'text-ink-500'
-                        }`}>{check?.status || 'unknown'}</div>
-                        <div className="text-[10px] text-ink-400 mt-0.5">{check?.message || 'Check unavailable'}</div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-ink-500">Measured sending-health information is unavailable right now. Retry or open the deliverability page for details.</p>
-            )}
-
-            {/* Bottom Warmup Tracker */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-500 bg-surface-1/50 p-4 rounded-2xl border border-border-subtle">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-brand-600" />
-                <span>
-                  Daily volume: <strong>{health?.daily_limit ? `${health.daily_limit.sent} / ${health.daily_limit.limit}` : 'not available'}</strong>
-                  {health?.daily_limit?.note ? ` · ${health.daily_limit.note}` : ''}
-                </span>
-              </div>
-              <Link 
-                to="/deliverability"
-                className="text-brand-600 font-bold hover:underline shrink-0"
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {setupAction.discoveryLink && <Link to="/discover-leads" className={linkStyle}>Find leads</Link>}
+              <Link
+                to={setupAction.to}
+                className="dashboard-action inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
               >
-                Configure Warmup →
+                {setupAction.label} <ArrowRight aria-hidden="true" className="h-4 w-4" />
               </Link>
             </div>
+          </section>
+        )}
 
-          </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <section aria-labelledby="dashboard-campaigns" className="dashboard-panel min-w-0 rounded-2xl p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="dashboard-campaigns" className="text-base font-bold text-ink-900">Recent campaigns</h2>
+              <Link to="/campaigns" className={linkStyle}>
+                All campaigns <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              </Link>
+            </div>
+            {loading ? <Skeleton className="h-20 w-full" /> : campaigns?.length > 0 ? (
+              <ul className="divide-y divide-border-subtle">
+                {campaigns.slice(0, 5).map(campaign => (
+                  <li key={campaign.id}>
+                    <Link
+                      to={`/campaigns/${campaign.id}`}
+                      className="flex min-h-12 items-center justify-between gap-3 rounded-sm py-2 text-sm hover:text-brand-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+                    >
+                      <span className="min-w-0 break-words font-semibold text-ink-900">{campaign.name}</span>
+                      <span className="dashboard-status shrink-0 rounded-full px-2.5 py-1 text-xs font-medium capitalize text-ink-700" data-status={campaign.status}>{campaign.status}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-600">{campaigns ? 'No campaigns yet.' : 'Couldn’t load campaigns.'}</p>
+            )}
+          </section>
+
+          <section aria-labelledby="dashboard-mailbox" className="dashboard-panel dashboard-mailbox min-w-0 rounded-2xl p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="dashboard-mailbox" className="flex items-center gap-2 text-base font-bold text-ink-900">
+                <ShieldCheck aria-hidden="true" className="dashboard-link h-4 w-4" /> Mailbox status
+              </h2>
+              <Link to="/mailboxes" className={linkStyle}>
+                Manage mailboxes <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              </Link>
+            </div>
+            {loading ? <Skeleton className="h-20 w-full" /> : mailbox?.configured ? (
+              <div className="space-y-2 text-sm">
+                <p className="break-all font-semibold text-ink-900">{mailbox.from_email}</p>
+                {!health && <p className="text-ink-600">Couldn’t load deliverability checks.</p>}
+                {health?.score_confidence === 'partial' && <p className="text-ink-600">Limited tracking data is available.</p>}
+                {healthWarnings.length > 0 && (
+                  <ul className="list-disc space-y-1 pl-5 text-ink-800">
+                    {healthWarnings.map(warning => <li key={warning}>{warning}</li>)}
+                  </ul>
+                )}
+                {health && <Link to="/deliverability" className={linkStyle}>View deliverability checks</Link>}
+              </div>
+            ) : (
+              <p className="text-sm text-ink-600">{mailbox === null ? 'No sending account connected.' : 'Couldn’t load mailbox status.'}</p>
+            )}
+          </section>
         </div>
-
       </div>
-
     </div>
   )
 }

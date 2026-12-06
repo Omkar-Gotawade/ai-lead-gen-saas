@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useCampaigns } from '../hooks/useCampaigns';
 import { useToast } from '../context/ToastContext';
-import { Alert, AlertDescription, Button, Input, Badge, EmptyState, ConfirmDialog } from '../components/ui';
+import { Button, Input, Badge, EmptyState, ConfirmDialog } from '../components/ui';
 
 function Campaigns() {
   const navigate = useNavigate();
@@ -35,12 +35,14 @@ function Campaigns() {
   const [isCreating, setIsCreating] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
-  const [pendingPause, setPendingPause] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isPausing, setIsPausing] = useState(false);
 
   const handleCreateCampaign = async (e) => {
     e.preventDefault();
+    if (!hasEmailProvider) {
+      setError('Email provider must be configured before creating campaigns');
+      return;
+    }
     if (!newCampaign.name.trim()) {
       setError('Campaign name is required');
       return;
@@ -61,28 +63,16 @@ function Campaigns() {
   };
 
   const handleToggleStatus = async (campaign) => {
-    if (campaign.status !== 'active') {
-      navigate(`/campaigns/${campaign.id}`);
-      return;
-    }
-    setPendingPause(campaign);
-  };
-
-  const handleConfirmPause = async () => {
-    if (!pendingPause || isPausing) return;
-    setIsPausing(true);
+    const nextStatus = campaign.status === 'active' ? 'paused' : 'active';
     try {
-      await toggleCampaignStatus(pendingPause);
-      toast.success('Campaign paused');
-      setPendingPause(null);
+      await toggleCampaignStatus(campaign);
+      toast.success(`Campaign ${nextStatus === 'active' ? 'resumed' : 'paused'}`);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to pause campaign');
-    } finally {
-      setIsPausing(false);
+      toast.error(err.response?.data?.detail || 'Failed to update campaign status');
     }
   };
 
-  const handleDeleteCampaign = async () => {
+  const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
     setIsDeleting(true);
     try {
@@ -106,8 +96,8 @@ function Campaigns() {
             <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
               Outbound Sequences
             </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
-            <span className="text-xs text-ink-400 font-medium">Preflight before sending</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-xs text-ink-400 font-medium">Smart Dispatch Active</span>
           </div>
           <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
             Campaign Automation
@@ -118,7 +108,14 @@ function Campaigns() {
         </div>
 
         <button
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => {
+            if (!hasEmailProvider) {
+              toast.error('Connect a mailbox before launching a campaign');
+              navigate('/mailboxes');
+              return;
+            }
+            setShowCreateModal(true);
+          }}
           className="btn-primary-glow px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -146,7 +143,7 @@ function Campaigns() {
           <EmptyState
             icon={Mail}
             title="No Campaigns Created Yet"
-            description="Create a draft and explore the sequence editor now. Connect a mailbox and pass campaign preflight before sending."
+            description="Build your first outbound campaign to automate multi-touch outreach sequences with AI personalization."
             action={{
               label: 'Create First Campaign',
               onClick: () => setShowCreateModal(true)
@@ -204,7 +201,7 @@ function Campaigns() {
                       <div className="flex flex-wrap items-center gap-4 mt-3 text-xs text-ink-400 font-medium">
                         <span className="flex items-center gap-1">
                           <Layers className="w-3.5 h-3.5 text-brand-600" />
-                          <span>{c.steps_count || 0} Steps</span>
+                          <span>{c.steps?.length || 0} Steps</span>
                         </span>
                         <span>•</span>
                         <span className="flex items-center gap-1">
@@ -226,7 +223,7 @@ function Campaigns() {
                       }`}
                     >
                       {isActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      <span>{isActive ? 'Pause' : 'Review & launch'}</span>
+                      <span>{isActive ? 'Pause' : 'Activate'}</span>
                     </button>
 
                     <Link
@@ -295,15 +292,6 @@ function Campaigns() {
                 onChange={(e) => setNewCampaign({ ...newCampaign, description: e.target.value })}
               />
 
-              {!hasEmailProvider && (
-                <Alert variant="warning">
-                  <AlertDescription>
-                    You can build your campaign now. Preflight will require a mailbox before launch.
-                    <Link to="/mailboxes" className="ml-1 font-semibold underline">Connect one later</Link>.
-                  </AlertDescription>
-                </Alert>
-              )}
-
               <div className="flex gap-3 pt-4 border-t border-border-subtle">
                 <button
                   type="button"
@@ -314,7 +302,7 @@ function Campaigns() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isCreating}
+                  disabled={isCreating || !hasEmailProvider}
                   className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-brand-500 hover:bg-brand-600 btn-primary-glow transition-all disabled:opacity-50"
                 >
                   {isCreating ? 'Creating Sequence...' : 'Create Sequence'}
@@ -329,23 +317,13 @@ function Campaigns() {
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!pendingDelete}
-        onConfirm={handleDeleteCampaign}
+        onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}
         title="Delete Campaign"
-        message={`Are you sure you want to delete "${pendingDelete?.name}"? All schedule steps and history will be permanently deleted.`}
+        description={`Are you sure you want to delete "${pendingDelete?.name}"? All schedule steps and history will be permanently deleted.`}
         confirmLabel="Delete"
-        variant="danger"
-        loading={isDeleting}
-      />
-      <ConfirmDialog
-        isOpen={Boolean(pendingPause)}
-        onConfirm={handleConfirmPause}
-        onCancel={() => setPendingPause(null)}
-        title="Pause campaign?"
-        message={`Pausing "${pendingPause?.name}" stops future sequence steps until you review and resume it.`}
-        confirmLabel="Pause campaign"
-        variant="primary"
-        loading={isPausing}
+        variant="destructive"
+        isLoading={isDeleting}
       />
     </div>
   );

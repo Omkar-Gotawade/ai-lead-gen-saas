@@ -250,7 +250,7 @@ export default function Deliverability() {
       </div>
 
       {/* ── KPI Summary Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+      <div className="workspace-metrics grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-4">
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
             <span>Reputation Score</span>
