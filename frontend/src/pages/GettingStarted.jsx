@@ -16,6 +16,7 @@ import api from '../api';
 import { createSequenceStep } from '../api/sequenceSteps';
 import { useToast } from '../context/ToastContext';
 import { Alert, AlertDescription, Button, ConfirmDialog, Input, LoadingSpinner } from '../components/ui';
+import { onboardingAPI } from '../api/onboarding';
 
 const errorMessage = (error, fallback) => {
   const detail = error.response?.data?.detail;
@@ -45,15 +46,20 @@ export default function GettingStarted() {
     try {
       setLoading(true);
       setError(null);
-      const [campaignResponse, leadsResponse, mailboxResponse] = await Promise.all([
+      const [campaignResult, leadsResult, mailboxResult] = await Promise.allSettled([
         getCampaigns(),
         api.get('/leads', { params: { page: 1, page_size: 20 } }),
         api.get('/api/email-provider/me'),
       ]);
+      if (campaignResult.status === 'rejected' && leadsResult.status === 'rejected') {
+        throw campaignResult.reason;
+      }
+      const campaignResponse = campaignResult.status === 'fulfilled' ? campaignResult.value : [];
+      const leadPayload = leadsResult.status === 'fulfilled' ? leadsResult.value.data : { leads: [], total: 0 };
       setCampaigns(campaignResponse);
-      setLeads(leadsResponse.data.leads || []);
-      setLeadCount(leadsResponse.data.total || 0);
-      setMailboxConnected(Boolean(mailboxResponse.data));
+      setLeads(leadPayload.leads || []);
+      setLeadCount(leadPayload.total || 0);
+      setMailboxConnected(mailboxResult.status === 'fulfilled' && Boolean(mailboxResult.value.data));
 
       const latestCampaign = campaignResponse[0];
       if (latestCampaign) {
@@ -76,6 +82,14 @@ export default function GettingStarted() {
   useEffect(() => {
     refreshWorkspace();
   }, [refreshWorkspace]);
+
+  useEffect(() => {
+    onboardingAPI.state().then(({ data }) => {
+      if (data?.enabled && data?.status === 'not_started') {
+        onboardingAPI.updateState({ action: 'start' }).catch(() => {})
+      }
+    }).catch(() => {})
+  }, []);
 
   const latestCampaign = campaigns[0] || null;
   const researchedLead = useMemo(
@@ -211,12 +225,16 @@ export default function GettingStarted() {
   return (
     <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-8 animate-in fade-in duration-300">
       <header className="space-y-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-brand-600">Getting started</span>
-        <h1 className="text-3xl font-display font-extrabold text-ink-900">Welcome to Prosario</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-brand-600">Tutorial for new accounts</span>
+        <h1 className="text-3xl font-display font-extrabold text-ink-900">Create your first campaign and leads</h1>
         <p className="text-sm text-ink-500 max-w-2xl">
-          Go from finding the right prospects to preparing and launching a reviewed outbound campaign.
-          You can explore and build before connecting a mailbox; sending stays gated by preflight.
+          Follow the highlighted step. First, save a campaign with your offer and audience. Then find prospects and keep the ones you want.
+          You can look around the rest of Prosario at any time. Email is not sent from this tutorial.
         </p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Link to="/onboarding" className="text-xs font-semibold text-brand-600 hover:underline">Add your business profile</Link>
+          <Link to="/demo" className="text-xs font-semibold text-ink-500 hover:underline">See a sample campaign</Link>
+        </div>
       </header>
 
       {error && (

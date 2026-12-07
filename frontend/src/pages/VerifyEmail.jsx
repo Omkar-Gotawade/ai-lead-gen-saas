@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { authAPI } from '../api'
+import { pathAfterAuth } from '../api/onboarding'
 import { Mail, CheckCircle, AlertCircle, ArrowRight, RefreshCw, Shield, Sparkles } from 'lucide-react'
 
 export default function VerifyEmail() {
@@ -46,8 +47,8 @@ export default function VerifyEmail() {
         await verifyEmail({ token: tokenFromUrl, email: emailFromUrl || undefined })
         setVerified(true)
         setSuccessMsg('Email verified successfully! Redirecting you to your dashboard...')
-        setTimeout(() => {
-          navigate('/dashboard')
+        setTimeout(async () => {
+          navigate(await pathAfterAuth())
         }, 2200)
       } catch (err) {
         setError(
@@ -81,8 +82,8 @@ export default function VerifyEmail() {
       })
       setVerified(true)
       setSuccessMsg('Verification successful! Logging you in...')
-      setTimeout(() => {
-        navigate('/dashboard')
+      setTimeout(async () => {
+        navigate(await pathAfterAuth())
       }, 1800)
     } catch (err) {
       setError(err.response?.data?.detail || 'Invalid or expired code. Please try again.')

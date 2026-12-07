@@ -7,7 +7,7 @@ import { getCampaigns } from '../api/campaigns'
 import { useAuth } from '../context/AuthContext'
 import Button from '../components/ui/Button'
 import Skeleton from '../components/ui/Skeleton'
-import './Dashboard.css'
+import GettingStartedChecklist from '../components/GettingStartedChecklist'
 
 const numberFormat = new Intl.NumberFormat()
 const linkStyle = 'dashboard-link inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500'
@@ -173,6 +173,8 @@ export default function Dashboard() {
           </section>
         </div>
 
+        <GettingStartedChecklist />
+
         {setupAction && (
           <section aria-labelledby="dashboard-setup" className="dashboard-panel dashboard-setup flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div>
@@ -214,7 +216,10 @@ export default function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-ink-600">{campaigns ? 'No campaigns yet.' : 'Couldn’t load campaigns.'}</p>
+              <>
+                <p className="text-sm text-ink-600">{campaigns ? 'Your outreach journey starts with your first campaign. Define your target audience and let Prosario help you discover relevant prospects.' : 'Couldn’t load campaigns.'}</p>
+                {campaigns && <Link to="/campaigns/guided" className={`${linkStyle} mt-3`}>Create campaign</Link>}
+              </>
             )}
           </section>
 
@@ -240,7 +245,10 @@ export default function Dashboard() {
                 {health && <Link to="/deliverability" className={linkStyle}>View deliverability checks</Link>}
               </div>
             ) : (
-              <p className="text-sm text-ink-600">{mailbox === null ? 'No sending account connected.' : 'Couldn’t load mailbox status.'}</p>
+              <>
+                <p className="text-sm text-ink-600">{mailbox === null ? 'Connect a mailbox when you are ready to send. Discovery and drafts work before a mailbox is connected.' : 'Couldn’t load mailbox status.'}</p>
+                {mailbox === null && <Link to="/mailboxes" className={`${linkStyle} mt-3`}>Connect mailbox</Link>}
+              </>
             )}
           </section>
         </div>

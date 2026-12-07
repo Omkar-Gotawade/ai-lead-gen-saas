@@ -19,6 +19,7 @@ import Input from '../components/ui/Input';
 import PasswordInput from '../components/ui/PasswordInput';
 import { useToast } from '../context/ToastContext';
 import api from '../api';
+import BusinessProfileForm from '../components/BusinessProfileForm';
 
 const Settings = () => {
   const toast = useToast();
@@ -154,6 +155,7 @@ const Settings = () => {
       <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-surface-1 border border-border-subtle w-fit">
         {[
           { id: 'profile', label: 'User Profile', icon: User },
+          { id: 'business', label: 'Business Profile', icon: Sparkles },
           { id: 'security', label: 'Security & Auth', icon: ShieldCheck },
           { id: 'ai', label: 'AI Intelligence LLM', icon: Brain },
         ].map(({ id, label, icon: Icon }) => (
@@ -220,6 +222,8 @@ const Settings = () => {
           </form>
         </div>
       )}
+
+      {activeTab === 'business' && <BusinessProfileForm />}
 
       {/* ── Tab 2: Security ── */}
       {activeTab === 'security' && (

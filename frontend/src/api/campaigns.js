@@ -81,3 +81,8 @@ export const getCampaignLeads = async (campaignId) => {
   const response = await api.get(`/api/campaigns/${campaignId}/leads`);
   return response.data;
 };
+
+export const getCampaignPreflight = async (campaignId) => {
+  const response = await api.get(`/api/campaigns/${campaignId}/preflight`);
+  return response.data;
+};

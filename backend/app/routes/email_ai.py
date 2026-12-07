@@ -155,15 +155,27 @@ async def generate_email_endpoint(
             logger.warning("LinkedIn enrichment skipped for lead %s: %s", lead.id, exc)
     
     try:
+        from app.services.onboarding_service import describe_offer, note_email_generated
+        product_description = describe_offer(db, current_user.id, request.product_description)
+    except Exception:
+        product_description = request.product_description or "our product or service"
+        note_email_generated = None
+
+    try:
         # Generate email using AI service
         generated = await generate_email(
             lead=lead,
             sender_name=current_user.full_name or current_user.email.split('@')[0],
             tone=request.tone or "professional",
             goal=request.goal or "schedule a meeting",
-            product_description=request.product_description or "our product or service"
+            product_description=product_description,
         )
-        
+        if note_email_generated:
+            try:
+                note_email_generated(db, current_user.id)
+            except Exception:
+                logger.warning("Could not record first email event", exc_info=True)
+
         return EmailGenerateResponse(
             subject=generated.subject,
             body=generated.body,

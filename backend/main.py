@@ -21,6 +21,7 @@ from app.routes.verification import router as verification_router
 from app.routes.webhooks import router as webhooks_router
 from app.routes.metrics import router as metrics_router
 from app.routes.deliverability import router as deliverability_router
+from app.routes.onboarding import router as onboarding_router
 from app.middleware import RateLimitMiddleware
 from app.database import engine, Base
 
@@ -66,6 +67,7 @@ app.include_router(contacts_router)
 app.include_router(verification_router)
 app.include_router(ai_config_router, prefix="/api", tags=["ai_config"])
 app.include_router(spam_check_router, prefix="/api", tags=["spam_check"])
+app.include_router(onboarding_router)
 
 
 @app.get("/")

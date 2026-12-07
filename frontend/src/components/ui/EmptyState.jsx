@@ -20,6 +20,7 @@ const EmptyState = ({
   actionLabel,
   onAction,
   actionIcon,
+  action,
 }) => {
   const renderIcon = (IconOrElement, className) => {
     if (!IconOrElement) return null
@@ -35,6 +36,8 @@ const EmptyState = ({
   const buttons =
     actions.length > 0
       ? actions
+      : action?.label && (action.onClick || action.to)
+      ? [{ label: action.label, onClick: action.onClick, icon: action.icon, variant: action.variant || 'primary' }]
       : actionLabel && onAction
       ? [{ label: actionLabel, onClick: onAction, icon: actionIcon, variant: 'primary' }]
       : []
@@ -67,7 +70,7 @@ const EmptyState = ({
         </div>
 
         {/* Text */}
-        <h3 className="text-xl font-display font-bold text-white mb-2">{title}</h3>
+        <h3 className="text-xl font-display font-bold text-ink-900 mb-2">{title}</h3>
         <p className="text-sm text-ink-400 mb-6 max-w-md leading-relaxed">{description}</p>
 
         {/* Warning */}

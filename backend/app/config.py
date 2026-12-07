@@ -91,6 +91,9 @@ class Settings(BaseSettings):
 
     # DNS timeout
     DNS_TIMEOUT: float = 5.0
+
+    # Onboarding can be disabled without changing campaign, discovery, or sending.
+    ONBOARDING_ENABLED: bool = True
     
     @validator("BACKEND_CORS_ORIGINS", pre=True)
     def assemble_cors_origins(cls, v):

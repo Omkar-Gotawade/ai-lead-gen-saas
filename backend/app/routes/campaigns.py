@@ -32,6 +32,17 @@ from app.services.campaign_guard import sent_today_count, strict_safe_mode_daily
 from app.services.spam_check_service import get_user_sending_behavior
 
 router = APIRouter()
+logger = __import__("logging").getLogger(__name__)
+
+
+def _note_onboarding(function_name: str, db: Session, user_id) -> None:
+    """Record an activation event without affecting campaign behavior if it fails."""
+    try:
+        from app.services import onboarding_service
+
+        getattr(onboarding_service, function_name)(db, user_id)
+    except Exception:
+        logger.warning("Onboarding event %s was not recorded", function_name, exc_info=True)
 
 
 class EnqueueLeadsRequest(BaseModel):
@@ -83,7 +94,7 @@ def _campaign_preflight(db: Session, campaign: Campaign, current_user: User) -> 
     sending_behavior = get_user_sending_behavior(db, current_user.id)
     daily_limit = strict_safe_mode_daily_cap(db, current_user.id)
 
-    return evaluate_campaign_preflight(
+    result = evaluate_campaign_preflight(
         campaign_id=campaign.id,
         steps=steps,
         enrolled_leads=enrolled_leads,
@@ -93,6 +104,14 @@ def _campaign_preflight(db: Session, campaign: Campaign, current_user: User) -> 
         daily_limit=daily_limit,
         lead_score_eligibilities=lead_score_eligibilities,
     )
+    from app.services.onboarding_logic import content_readiness_findings, merge_preflight
+
+    extra = content_readiness_findings(
+        str(campaign.id),
+        steps,
+        [lead for _, lead in enrolled_leads],
+    )
+    return merge_preflight(result, extra)
 
 
 def _require_campaign_preflight_ready(db: Session, campaign: Campaign, current_user: User) -> None:
@@ -193,7 +212,8 @@ async def create_campaign(
     db.add(db_campaign)
     db.commit()
     db.refresh(db_campaign)
-    
+    _note_onboarding("note_campaign_created", db, current_user.id)
+
     return db_campaign
 
 
@@ -543,7 +563,8 @@ async def activate_campaign(
     }, synchronize_session=False)
     
     db.commit()
-    
+    _note_onboarding("note_campaign_launched", db, current_user.id)
+
     return {"message": "Campaign activated successfully"}
 
 

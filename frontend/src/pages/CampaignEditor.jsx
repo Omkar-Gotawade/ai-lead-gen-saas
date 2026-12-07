@@ -299,8 +299,8 @@ function CampaignEditor() {
             <div className="glass-card rounded-3xl p-10 text-center">
               <EmptyState
                 icon={Layers}
-                title="No Sequence Steps Yet"
-                description="Use the Step Editor on the right to compose your opening email."
+                title="Add the first step of your sequence"
+                description="Write the opening email, or return to the guided campaign if you want Prosario to walk through the draft."
               />
             </div>
           ) : (
@@ -536,8 +536,8 @@ function CampaignEditor() {
             <div className="p-12 text-center">
               <EmptyState
                 icon={Users}
-                title="No Leads Enrolled In Sequence"
-                description="Go to the Contact Database (Leads) to enroll prospects into this campaign."
+                title="No prospects are enrolled yet"
+                description="Add the prospects you want this campaign to reach. Enrollment does not send email."
                 action={{
                   label: 'Browse Contacts',
                   onClick: () => navigate('/leads')

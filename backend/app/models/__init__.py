@@ -15,6 +15,14 @@ from .email_warmup_domain import EmailWarmupDomain
 from .company import Company
 from .contact_email import ContactEmail, EmailStatus, EmailSource
 from .lead_score import LeadScore, SendEligibility
+from .onboarding import (
+    BusinessProfile,
+    GuidedCampaignState,
+    OnboardingEvent,
+    UserFeedback,
+    UserOnboardingState,
+    WebsiteAnalysisRecord,
+)
 
 __all__ = [
     "User",
@@ -38,4 +46,10 @@ __all__ = [
     "EmailSource",
     "LeadScore",
     "SendEligibility",
+    "BusinessProfile",
+    "UserOnboardingState",
+    "OnboardingEvent",
+    "UserFeedback",
+    "WebsiteAnalysisRecord",
+    "GuidedCampaignState",
 ]

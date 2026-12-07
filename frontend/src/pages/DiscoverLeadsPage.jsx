@@ -7,7 +7,7 @@ import {
   Sparkles, Layers
 } from "lucide-react"
 import api from "../api/axios"
-import { Button, Input, Badge, Alert, EmptyState } from "../components/ui"
+import { Button, Input, Badge, Alert, AlertDescription, EmptyState } from "../components/ui"
 import CompanyCard from "../components/CompanyCard"
 
 // ─── Progress step labels ───────────────────────────────────────────────────
@@ -327,7 +327,7 @@ export default function DiscoverLeadsPage() {
 
           {error && (
             <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{typeof error === 'string' ? error : 'Lead discovery could not be started. Check the search and try again.'}</AlertDescription>
             </Alert>
           )}
 
@@ -412,7 +412,7 @@ export default function DiscoverLeadsPage() {
 
             {recentJobs.length === 0 ? (
               <p className="text-xs text-ink-400 py-6 text-center">
-                No past discovery runs. Launch your first query above!
+                No discovery runs yet. Describe your ideal customer and start a search. Results are saved only when you keep them.
               </p>
             ) : (
               <div className="space-y-2.5">
