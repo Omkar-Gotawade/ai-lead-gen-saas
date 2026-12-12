@@ -305,8 +305,8 @@ const Leads = () => {
                     <td colSpan="6" className="py-12 text-center">
                       <EmptyState
                         icon={Users}
-                        title={searchQuery ? 'No Matching Leads Found' : 'No Leads In Database Yet'}
-                        description={searchQuery ? 'Try clearing your search filters.' : 'Add your first lead or import a CSV list.'}
+                        title={searchQuery ? 'No matching leads' : 'Your prospect list is empty'}
+                        description={searchQuery ? 'Try a different search, or discover prospects that match your ideal customer.' : 'Discover prospects or add a contact to start building your first audience.'}
                       />
                     </td>
                   </tr>

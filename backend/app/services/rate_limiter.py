@@ -12,6 +12,8 @@ LIMITS = {
     # Sprint 4: discovery rate limits (per user per window)
     "discovery_start": (10, 60),      # 10 starts per minute per user
     "discovery_import": (20, 60),     # 20 imports per minute per user
+    "website_analysis": (5, 3600),    # 5 public website analyses per user per hour
+    "feedback": (10, 3600),
 }
 
 

@@ -86,7 +86,12 @@ async def connect_email_provider(
     
     db.commit()
     db.refresh(provider)
-    
+    try:
+        from app.services.onboarding_service import note_mailbox_connected
+        note_mailbox_connected(db, current_user.id)
+    except Exception:
+        pass
+
     return EmailProviderResponse(
         id=provider.id,
         provider_type=provider.provider_type.value,

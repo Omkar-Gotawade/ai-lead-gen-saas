@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { authAPI } from '../api'
+import { pathAfterAuth } from '../api/onboarding'
 import { Mail, User as UserIcon, ArrowRight, Shield, Check, CheckCircle, RefreshCw, AlertCircle } from 'lucide-react'
 import PasswordInput from '../components/ui/PasswordInput'
 
@@ -55,7 +56,7 @@ export default function Signup() {
         setSuccessMsg('Account created! We sent a 6-digit code to your email.')
       } else {
         // Direct login if verification not required
-        navigate('/login')
+        navigate('/login?tutorial=1')
       }
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to create account')
@@ -82,8 +83,8 @@ export default function Signup() {
         email: email.trim(),
       })
       setSuccessMsg('Email verified! Redirecting to your workspace...')
-      setTimeout(() => {
-        navigate('/dashboard')
+      setTimeout(async () => {
+        navigate(await pathAfterAuth())
       }, 1500)
     } catch (err) {
       setError(err.response?.data?.detail || 'Invalid or expired verification code.')

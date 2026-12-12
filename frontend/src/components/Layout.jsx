@@ -2,7 +2,9 @@ import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import ThemeToggle from './ui/ThemeToggle'
 import { useState, useEffect } from 'react'
+import FeedbackWidget from './FeedbackWidget'
 import CommandPalette from './CommandPalette'
+import api from '../api'
 import './LayoutSidebar.css'
 import {
   ContactRound,
@@ -24,11 +26,13 @@ import {
   Bell,
   WalletCards,
   ExternalLink,
-  ChevronRight
+  Sparkles,
+  ChevronRight,
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */
 const mainNav = [
+  { name: 'Getting started', to: '/getting-started', icon: Sparkles },
   { name: 'Dashboard',      to: '/dashboard',      icon: PanelsTopLeft },
   { name: 'Leads',          to: '/leads',           icon: ContactRound },
   { name: 'Discover',       to: '/discover-leads',  icon: Radar },
@@ -218,6 +222,15 @@ const Layout = () => {
   const location = useLocation()
   const pageTitle = getPageTitle(location.pathname)
 
+  useEffect(() => {
+    let cancelled = false
+    api.get('/api/onboarding/state').then((response) => {
+      if (cancelled || !response.data?.show_welcome) return
+      if (location.pathname === '/dashboard') navigate('/getting-started', { replace: true })
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [location.pathname, navigate])
+
   // Global Cmd+K / Ctrl+K listener
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -308,6 +321,7 @@ const Layout = () => {
               </kbd>
             </div>
 
+            <FeedbackWidget />
             {/* + New Campaign Button */}
             <button
               onClick={() => navigate('/campaigns')}

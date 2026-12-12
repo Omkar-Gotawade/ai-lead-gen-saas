@@ -1,9 +1,10 @@
 import './AuthGlass.css'
 import ThemeToggle from '../components/ui/ThemeToggle'
 import { useState, useEffect } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { authAPI } from '../api'
+import { pathAfterAuth } from '../api/onboarding'
 import { Mail, ArrowRight, Shield, Zap, TrendingUp, Users, RefreshCw } from 'lucide-react'
 import PasswordInput from '../components/ui/PasswordInput'
 
@@ -31,6 +32,8 @@ export default function Login() {
   const [loading, setLoading]         = useState(false)
   const { login }                     = useAuth()
   const navigate                      = useNavigate()
+  const [searchParams]                = useSearchParams()
+  const showTutorialNote              = searchParams.get('tutorial') === '1'
 
   useEffect(() => {
     if (resendCountdown <= 0) return
@@ -48,7 +51,7 @@ export default function Login() {
     setLoading(true)
     try {
       await login(email, password)
-      navigate('/dashboard')
+      navigate(await pathAfterAuth())
     } catch (err) {
       const detail = err.response?.data?.detail || 'Invalid email or password'
       setError(detail)
@@ -158,8 +161,12 @@ export default function Login() {
 
         <div className="auth-card animate-fade-up">
           <div className="auth-card-header">
-            <h1 className="auth-card-title">Welcome back</h1>
-            <p className="auth-card-subtitle">Sign in to your account to continue</p>
+            <h1 className="auth-card-title">{showTutorialNote ? 'Account created' : 'Welcome back'}</h1>
+            <p className="auth-card-subtitle">
+              {showTutorialNote
+                ? 'Sign in to open a short tutorial. It walks you through your first campaign and your first leads.'
+                : 'Sign in to your account to continue'}
+            </p>
           </div>
 
           {error && !isUnverified && (

@@ -280,8 +280,8 @@ export default function Mailboxes() {
             <div className="glass-card rounded-3xl p-12 text-center">
               <EmptyState
                 icon={Mail}
-                title="No Mailboxes Connected Yet"
-                description="Connect an email account (Google Workspace, Microsoft 365, or Custom SMTP) to start sending high-deliverability outbound campaigns."
+                title="Connect a mailbox when you are ready to send"
+                description="You can build campaigns and review prospects before connecting a mailbox. Sending stays blocked until a mailbox is connected and readiness checks pass."
                 action={{
                   label: 'Connect Sending Mailbox',
                   onClick: () => setShowModal(true)

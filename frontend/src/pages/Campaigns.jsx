@@ -142,11 +142,11 @@ function Campaigns() {
         <div className="glass-card rounded-3xl p-12 text-center">
           <EmptyState
             icon={Mail}
-            title="No Campaigns Created Yet"
-            description="Build your first outbound campaign to automate multi-touch outreach sequences with AI personalization."
+            title="Your outreach journey starts here"
+            description="Your outreach journey starts with your first campaign. Define your target audience and let Prosario help you discover relevant prospects."
             action={{
               label: 'Create First Campaign',
-              onClick: () => setShowCreateModal(true)
+              onClick: () => navigate('/campaigns/guided')
             }}
           />
         </div>

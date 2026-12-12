@@ -24,6 +24,11 @@ const DiscoverLeadsPage = lazy(() => import('./pages/DiscoverLeadsPage'))
 const Settings         = lazy(() => import('./pages/Settings'))
 const Mailboxes        = lazy(() => import('./pages/Mailboxes'))
 const Pricing          = lazy(() => import('./pages/Pricing'))
+const GettingStarted = lazy(() => import('./pages/GettingStarted'))
+const Welcome = lazy(() => import('./pages/Welcome'))
+const OnboardingWizard = lazy(() => import('./pages/OnboardingWizard'))
+const GuidedCampaign = lazy(() => import('./pages/GuidedCampaign'))
+const DemoCampaign = lazy(() => import('./pages/DemoCampaign'))
 
 /* ─── Inline page-load fallback ────────────────────────────── */
 const PageFallback = () => (
@@ -64,9 +69,15 @@ function App() {
                     }
                   >
                     <Route path="dashboard"          element={<Dashboard />} />
+                    <Route path="welcome"            element={<Welcome />} />
+                    <Route path="onboarding"         element={<OnboardingWizard />} />
+                    <Route path="getting-started"    element={<GettingStarted />} />
+                    <Route path="demo"               element={<DemoCampaign />} />
                     <Route path="leads"              element={<Leads />} />
                     <Route path="discover-leads"     element={<DiscoverLeadsPage />} />
                     <Route path="campaigns"          element={<Campaigns />} />
+                    <Route path="campaigns/guided"   element={<GuidedCampaign />} />
+                    <Route path="campaigns/guided/:guidedId" element={<GuidedCampaign />} />
                     <Route path="campaigns/:campaignId" element={<CampaignEditor />} />
                     <Route path="metrics"            element={<MetricsDashboard />} />
                     <Route path="webhooks"           element={<WebhooksDebug />} />
