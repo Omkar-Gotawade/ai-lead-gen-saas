@@ -53,6 +53,13 @@ class UserProfileUpdate(BaseModel):
     """Schema for updating user profile."""
     email: Optional[EmailStr] = None
     full_name: Optional[str] = None
+    current_password: Optional[str] = None
+
+
+class UserProfileResponse(UserResponse):
+    """Profile update response indicating whether re-authentication is required."""
+    reauthentication_required: bool = False
+    message: Optional[str] = None
 
 
 class PasswordChange(BaseModel):

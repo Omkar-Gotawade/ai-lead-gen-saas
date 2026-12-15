@@ -1,14 +1,15 @@
 """Authentication routes."""
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..schemas.early_access import AcceptInviteRequest, RegistrationConfigResponse
-from ..schemas.user import UserCreate, UserLogin, UserResponse, Token, UserProfileUpdate, PasswordChange, RefreshTokenRequest
+from ..schemas.user import UserCreate, UserLogin, UserResponse, Token, UserProfileUpdate, UserProfileResponse, PasswordChange, RefreshTokenRequest
 from ..services.auth import AuthService, get_current_user
 from ..services.early_access_service import accept_early_access_invite
 from ..services.rate_limiter import enforce_rate_limit
-from ..services.validation import normalize_email
+from ..services.validation import normalize_email, sanitize_text
 from ..models.user import User
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -165,45 +166,70 @@ async def get_current_user_info(
     return current_user
 
 
-@router.put("/profile", response_model=UserResponse)
+@router.put("/profile", response_model=UserProfileResponse)
 async def update_profile(
     profile_data: UserProfileUpdate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """
-    Update current user profile.
-    
-    Args:
-        profile_data: Profile update data
-        current_user: Current authenticated user
-        db: Database session
-        
-    Returns:
-        UserResponse: Updated user information
-        
-    Raises:
-        HTTPException: If email is already taken
-    """
+    """Update current user profile, requiring current password for email changes."""
     auth_service = AuthService(db)
-    
-    # Check if new email is already taken by another user
-    if profile_data.email and profile_data.email != current_user.email:
-        existing_user = auth_service.get_user_by_email(profile_data.email)
-        if existing_user:
+    email_changed = False
+
+    if profile_data.email is not None:
+        normalized_new_email = normalize_email(str(profile_data.email))
+        normalized_current_email = normalize_email(current_user.email)
+        if not normalized_new_email:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already in use"
+                detail="Valid email address is required",
             )
-        current_user.email = profile_data.email
-    
-    # Update full name if provided
+        if normalized_new_email != normalized_current_email:
+            if not profile_data.current_password:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Current password is required to change your email address",
+                )
+            if not auth_service.verify_password(profile_data.current_password, current_user.hashed_password):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Incorrect current password",
+                )
+            existing_user = auth_service.get_user_by_email(normalized_new_email)
+            if existing_user and existing_user.id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Email already in use",
+                )
+            current_user.email = normalized_new_email
+            email_changed = True
+
     if profile_data.full_name is not None:
-        current_user.full_name = profile_data.full_name
-    
-    db.commit()
+        current_user.full_name = sanitize_text(profile_data.full_name, max_len=255)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already in use",
+        )
     db.refresh(current_user)
-    return current_user
+    return UserProfileResponse(
+        id=current_user.id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        role=current_user.role,
+        is_active=current_user.is_active,
+        created_at=current_user.created_at,
+        reauthentication_required=email_changed,
+        message=(
+            "Email updated. Please log in again with your new email address."
+            if email_changed
+            else "Profile updated successfully."
+        ),
+    )
 
 
 @router.post("/change-password", status_code=status.HTTP_200_OK)

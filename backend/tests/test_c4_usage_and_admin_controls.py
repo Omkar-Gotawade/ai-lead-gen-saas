@@ -19,6 +19,7 @@ from sqlalchemy.orm import sessionmaker
 import app.models  # noqa: F401
 from app.database import get_db
 from app.models.campaign import Campaign, CampaignStatus
+from app.models.email_provider import EmailProviderSettings, ProviderType
 from app.models.lead import Lead
 from app.models.lead_discovery_job import LeadDiscoveryJob
 from app.models.org_quota import OrgQuota
@@ -588,3 +589,95 @@ def test_utc_day_month_transitions_and_concurrent_missing_quota_init(c4_pg_env):
     with ThreadPoolExecutor(max_workers=4) as pool:
         quota_ids = list(pool.map(lambda _i: _init_worker(), range(4)))
     assert len(set(quota_ids)) == 1
+
+
+def test_profile_email_change_security_and_preservation(c4_pg_env):
+    SessionLocal = c4_pg_env
+    with SessionLocal() as db:
+        admin = _create_user(db, email="founder-old@example.com", full_name="Founder", role="admin")
+        other = _create_user(db, email="existing@example.com", full_name="Other", role="user")
+        lock_org_quota(db, admin.id)
+        provider = EmailProviderSettings(
+            id=uuid4(),
+            user_id=admin.id,
+            provider_type=ProviderType.SMTP,
+            from_email="founder-old@example.com",
+            from_name="Founder",
+            smtp_host="smtp.example.com",
+            smtp_port=587,
+        )
+        db.add(provider)
+        db.commit()
+        admin_id = admin.id
+        original_hash = admin.hashed_password
+        provider_id = provider.id
+
+        client = TestClient(app)
+        old_headers = _auth_header(admin)
+
+        # 1. Missing current password -> 400
+        res_missing = client.put(
+            "/auth/profile",
+            headers=old_headers,
+            json={"email": "new-admin@example.com"},
+        )
+        assert res_missing.status_code == 400
+
+        # 2. Incorrect current password -> 400
+        res_wrong = client.put(
+            "/auth/profile",
+            headers=old_headers,
+            json={"email": "new-admin@example.com", "current_password": "WrongPassword!"},
+        )
+        assert res_wrong.status_code == 400
+
+        # 3. Invalid email format -> 422
+        res_invalid = client.put(
+            "/auth/profile",
+            headers=old_headers,
+            json={"email": "not-an-email", "current_password": "StrongPassword123!"},
+        )
+        assert res_invalid.status_code == 422
+
+        # 4. Duplicate email -> 400
+        res_dup = client.put(
+            "/auth/profile",
+            headers=old_headers,
+            json={"email": other.email, "current_password": "StrongPassword123!"},
+        )
+        assert res_dup.status_code == 400
+
+        # 5. Valid email change (mixed-case normalized to lowercase)
+        res_ok = client.put(
+            "/auth/profile",
+            headers=old_headers,
+            json={"email": "NewAdmin@Example.com", "current_password": "StrongPassword123!"},
+        )
+        assert res_ok.status_code == 200
+        body = res_ok.json()
+        assert body["id"] == str(admin_id)
+        assert body["email"] == "newadmin@example.com"
+        assert body["role"] == "admin"
+        assert body["reauthentication_required"] is True
+        assert "log in again" in body["message"].lower()
+
+        # Old JWT token is immediately invalid (sub=old email)
+        assert client.get("/auth/me", headers=old_headers).status_code == 401
+
+        # Login with new email and original password succeeds
+        res_login = client.post(
+            "/auth/login",
+            json={"email": "newadmin@example.com", "password": "StrongPassword123!"},
+        )
+        assert res_login.status_code == 200
+        new_headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
+        assert client.get("/api/admin/accounts", headers=new_headers).status_code == 200
+
+    with SessionLocal() as db_verify:
+        refreshed = db_verify.query(User).filter(User.id == admin_id).one()
+        assert refreshed.email == "newadmin@example.com"
+        assert refreshed.role == "admin"
+        assert refreshed.hashed_password == original_hash
+        assert db_verify.query(OrgQuota).filter(OrgQuota.org_id == admin_id).count() == 1
+        prov = db_verify.query(EmailProviderSettings).filter(EmailProviderSettings.id == provider_id).one()
+        assert prov.user_id == admin_id

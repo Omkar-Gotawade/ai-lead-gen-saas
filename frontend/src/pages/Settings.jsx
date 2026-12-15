@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   Mail,
@@ -17,17 +18,22 @@ import {
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import PasswordInput from '../components/ui/PasswordInput';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../api';
 import BusinessProfileForm from '../components/BusinessProfileForm';
 
 const Settings = () => {
   const toast = useToast();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
 
   // Profile State
   const [profile, setProfile] = useState({ email: '', full_name: '', role: '' });
+  const [originalEmail, setOriginalEmail] = useState('');
+  const [profilePassword, setProfilePassword] = useState('');
 
   // Password State
   const [passwords, setPasswords] = useState({
@@ -48,6 +54,7 @@ const Settings = () => {
         full_name: res.data.full_name || '',
         role: res.data.role || 'user',
       });
+      setOriginalEmail(res.data.email || '');
     } catch {
       // Silently handled — user session is validated by ProtectedRoute
     }
@@ -74,14 +81,31 @@ const Settings = () => {
   }, [fetchProfile, fetchAiConfig]);
 
   /* ─── Handlers ──────────────────────────────────────────────── */
+  const normalizedProfileEmail = profile.email.trim().toLowerCase();
+  const emailChanged = Boolean(originalEmail) && normalizedProfileEmail !== originalEmail.trim().toLowerCase();
+
   const handleProfileUpdate = async (e) => {
     e.preventDefault();
+    if (emailChanged && !profilePassword) {
+      toast.error('Current password is required to change your email address');
+      return;
+    }
     setLoading(true);
     try {
-      await api.put('/auth/profile', {
+      const res = await api.put('/auth/profile', {
         full_name: profile.full_name,
-        email: profile.email,
+        ...(emailChanged
+          ? { email: normalizedProfileEmail, current_password: profilePassword }
+          : {}),
       });
+      setProfilePassword('');
+      if (res.data?.reauthentication_required) {
+        toast.success(res.data?.message || 'Email updated. Please log in again with your new email address.');
+        logout();
+        navigate('/login', { replace: true });
+        return;
+      }
+      setOriginalEmail(res.data?.email || normalizedProfileEmail);
       toast.success('Profile updated successfully');
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to update profile');
@@ -185,9 +209,18 @@ const Settings = () => {
               label="Email Address"
               type="email"
               value={profile.email}
-              disabled
-              helperText="Managed by account owner. Contact admin to change email."
+              onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+              required
+              helperText="Changing your email requires your current password and will require signing in again."
             />
+            {emailChanged && (
+              <PasswordInput
+                label="Current Password (required to change email)"
+                value={profilePassword}
+                onChange={(e) => setProfilePassword(e.target.value)}
+                required
+              />
+            )}
             <Input
               label="Access Role"
               value={profile.role?.toUpperCase()}
