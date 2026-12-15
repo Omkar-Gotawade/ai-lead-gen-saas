@@ -92,6 +92,10 @@ const Settings = () => {
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();
+    if (passwords.new_password.length < 8) {
+      toast.error('New password must be at least 8 characters');
+      return;
+    }
     if (passwords.new_password !== passwords.confirm_password) {
       toast.error('New passwords do not match');
       return;
@@ -99,7 +103,7 @@ const Settings = () => {
     setLoading(true);
     try {
       await api.post('/auth/change-password', {
-        current_password: passwords.current_password,
+        old_password: passwords.current_password,
         new_password: passwords.new_password,
       });
       toast.success('Password changed successfully');
@@ -233,12 +237,14 @@ const Settings = () => {
                 label="New Password"
                 value={passwords.new_password}
                 onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
+                minLength={8}
                 required
               />
               <PasswordInput
                 label="Confirm New Password"
                 value={passwords.confirm_password}
                 onChange={(e) => setPasswords({ ...passwords, confirm_password: e.target.value })}
+                minLength={8}
                 required
               />
             </div>
