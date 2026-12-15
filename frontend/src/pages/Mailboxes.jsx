@@ -36,13 +36,16 @@ import {
   ConfirmDialog
 } from '../components/ui';
 import api from '../api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 export default function Mailboxes() {
+  const { user } = useAuth();
   const toast = useToast();
   const [mailboxes, setMailboxes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [step, setStep] = useState(1); // 1 = Select Provider, 2 = Configure
 
   const [form, setForm] = useState({
@@ -59,6 +62,8 @@ export default function Mailboxes() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [testingId, setTestingId] = useState(null);
+  const [testStatusById, setTestStatusById] = useState({});
   const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, id: null });
   const [isDeleting, setIsDeleting] = useState(false);
   const [healthSummary, setHealthSummary] = useState(null);
@@ -102,7 +107,9 @@ export default function Mailboxes() {
     }
 
     setForm(prev => ({ ...prev, ...updates }));
+    setIsEditing(false);
     setStep(2);
+    setShowModal(true);
   };
 
   const handleConnect = async (e) => {
@@ -119,23 +126,70 @@ export default function Mailboxes() {
         payload.smtp_host = form.smtp_host;
         payload.smtp_port = parseInt(form.smtp_port, 10);
         payload.smtp_username = form.smtp_username || form.from_email;
-        payload.smtp_password = form.smtp_password;
+        if (form.smtp_password) {
+          payload.smtp_password = form.smtp_password;
+        }
       } else {
-        payload.sendgrid_api_key = form.sendgrid_api_key;
+        if (form.sendgrid_api_key) {
+          payload.sendgrid_api_key = form.sendgrid_api_key;
+        }
         payload.sendgrid_webhook_public_key = form.sendgrid_webhook_public_key;
       }
 
-      await api.post('/api/email-provider/connect', payload);
-      toast.success('Mailbox connected successfully');
+      const res = await api.post('/api/email-provider/connect', payload);
+      if (res.data?.id) {
+        setTestStatusById(prev => {
+          const next = { ...prev };
+          delete next[res.data.id];
+          return next;
+        });
+      }
+      toast.success('Mailbox settings saved. Send a test email to verify SMTP delivery.');
       setShowModal(false);
       resetForm();
       await fetchMailboxes();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map(e => e.msg || e).join(', ') : 'Failed to connect mailbox';
+      const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map(e => e.msg || e).join(', ') : 'Failed to save mailbox settings';
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSendTestEmail = async (box) => {
+    const targetEmail = user?.email || box.from_email;
+    if (!targetEmail) {
+      toast.error('No recipient email available for test.');
+      return;
+    }
+    setTestingId(box.id);
+    try {
+      await api.post('/api/email-provider/test', {
+        to_email: targetEmail,
+        subject: 'Prosario SMTP Connection Test',
+        body: 'This is a test email from Prosario to verify your mailbox connection.',
+      });
+      setTestStatusById(prev => ({
+        ...prev,
+        [box.id]: {
+          verified: true,
+          message: `Test email accepted for delivery to ${targetEmail}.`,
+        },
+      }));
+      toast.success(`Test email sent to ${targetEmail}. Mailbox verified.`);
+    } catch (error) {
+      const detail = error.response?.data?.detail || 'SMTP test failed.';
+      setTestStatusById(prev => ({
+        ...prev,
+        [box.id]: {
+          verified: false,
+          message: detail,
+        },
+      }));
+      toast.error(detail);
+    } finally {
+      setTestingId(null);
     }
   };
 
@@ -155,6 +209,7 @@ export default function Mailboxes() {
 
   const resetForm = () => {
     setStep(1);
+    setIsEditing(false);
     setForm({
       provider_type: 'smtp',
       preset: 'custom',
@@ -308,6 +363,9 @@ export default function Mailboxes() {
                 const providerLabel = box.provider_type === 'smtp'
                   ? (box.smtp_host?.includes('gmail') ? 'Google Workspace' : box.smtp_host?.includes('office365') ? 'Microsoft 365' : 'Custom SMTP')
                   : 'SendGrid API';
+                const testStatus = testStatusById[box.id];
+                const isVerified = testStatus?.verified === true;
+                const isTesting = testingId === box.id;
 
                 return (
                   <div
@@ -315,7 +373,7 @@ export default function Mailboxes() {
                     className="glass-card rounded-3xl p-6 relative overflow-hidden transition-all hover:border-brand-500/30 group"
                   >
                     {/* Top Accent Line */}
-                    <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-emerald-400 to-emerald-600" />
+                    <div className={`absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r ${isVerified ? 'from-emerald-400 to-emerald-600' : 'from-amber-400 to-amber-500'}`} />
 
                     {/* Account Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
@@ -328,10 +386,17 @@ export default function Mailboxes() {
                             <h3 className="font-display font-bold text-ink-900 text-base">
                               {box.from_email}
                             </h3>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              Healthy
-                            </span>
+                            {isVerified ? (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Verified
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                Configured
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-ink-400 mt-0.5">
                             Sender Name: <strong className="text-ink-700">{box.from_name || 'Prosario Outbound'}</strong> · Domain: <strong className="text-ink-700">{domain}</strong>
@@ -341,14 +406,24 @@ export default function Mailboxes() {
 
                       <div className="flex items-center gap-2 self-end sm:self-auto">
                         <button
+                          type="button"
+                          disabled={isTesting}
+                          onClick={() => handleSendTestEmail(box)}
+                          className="px-3.5 py-2 rounded-xl text-xs font-semibold text-brand-600 bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/25 flex items-center gap-1.5 transition-all disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}`} />
+                          <span>{isTesting ? 'Testing...' : 'Send Test Email'}</span>
+                        </button>
+                        <button
                           onClick={() => {
+                            setIsEditing(true);
                             setStep(2);
                             setForm({
                               provider_type: box.provider_type,
                               preset: 'custom',
                               smtp_host: box.smtp_host || '',
                               smtp_port: box.smtp_port || 587,
-                              smtp_username: box.smtp_username || '',
+                              smtp_username: box.smtp_username || box.from_email || '',
                               smtp_password: '',
                               sendgrid_api_key: '',
                               sendgrid_webhook_public_key: '',
@@ -431,6 +506,23 @@ export default function Mailboxes() {
                       </div>
 
                     </div>
+
+                    {testStatus && (
+                      <div
+                        className={`mt-4 p-3 rounded-2xl border text-xs flex items-start gap-2 ${
+                          testStatus.verified
+                            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {testStatus.verified ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        )}
+                        <span>{testStatus.message}</span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -632,10 +724,11 @@ export default function Mailboxes() {
                         />
                         <PasswordInput
                           label="App Password"
-                          placeholder="••••••••••••"
+                          placeholder={isEditing ? 'Leave blank to keep current password' : 'Enter your App Password'}
                           value={form.smtp_password}
                           onChange={e => setForm({ ...form, smtp_password: e.target.value })}
-                          required
+                          helperText={isEditing ? 'Password saved securely. Leave blank to keep your current password.' : undefined}
+                          required={!isEditing}
                         />
                       </div>
 
@@ -683,7 +776,7 @@ export default function Mailboxes() {
                       disabled={isSubmitting}
                       className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-brand-500 hover:bg-brand-600 btn-primary-glow transition-all disabled:opacity-50"
                     >
-                      {isSubmitting ? 'Verifying Credentials...' : 'Connect Mailbox'}
+                      {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Connect Mailbox'}
                     </button>
                   </div>
                 </form>

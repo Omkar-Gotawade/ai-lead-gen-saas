@@ -17,6 +17,7 @@ LIMITS = {
     "ai_generate": (10, 60),
     "lead_enrich": (20, 60),
     "lead_verify": (20, 60),
+    "email_provider_test": (3, 60),
     "campaign_send": (10, 60),
     # Sprint 4: discovery rate limits (per user per window)
     "discovery_start": (10, 60),      # 10 starts per minute per user
@@ -36,6 +37,7 @@ FAIL_CLOSED_SCOPES = {
     "login_ip",
     "login_account",
     "login_ip_account",
+    "email_provider_test",
 }
 
 

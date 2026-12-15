@@ -18,7 +18,7 @@ from app.models.email_provider import EmailProviderSettings
 from app.models.org_quota import OrgQuota
 from app.models.user import User
 from app.services.auth import AuthService
-from app.services.email_sender import send_email
+from app.services.email_sender import ProviderSendError, send_email
 from app.services.validation import normalize_email, sanitize_text
 
 logger = logging.getLogger(__name__)
@@ -85,10 +85,21 @@ def _deliver_invite_email(
             body=body,
         )
         return "sent", None
-    except Exception:
+    except ProviderSendError as exc:
+        cause_name = type(exc.__cause__).__name__ if exc.__cause__ else "none"
         logger.warning(
-            "Early access invite email delivery failed for admin %s",
+            "Early access invite email delivery failed for admin %s (outcome=%s, cause=%s, retryable=%s)",
             admin_user.id,
+            exc.outcome.value,
+            cause_name,
+            exc.retryable,
+        )
+        return "delivery_failed", None
+    except Exception as exc:
+        logger.warning(
+            "Early access invite email delivery failed for admin %s (error_type=%s)",
+            admin_user.id,
+            type(exc).__name__,
         )
         return "delivery_failed", None
 

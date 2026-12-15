@@ -24,6 +24,8 @@ from app.services.email_sender import (
     send_email,
 )
 from app.services.campaign_guard import lock_user_daily_send_capacity
+from app.services.rate_limiter import enforce_rate_limit
+from app.services.validation import normalize_email
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -109,34 +111,60 @@ async def connect_email_provider(
         db.add(provider)
     
     # Set basic fields
+    from_name = (request.from_name or "").strip()
+    if not from_name:
+        raise HTTPException(status_code=400, detail="From name is required")
     provider.provider_type = ProviderType(request.provider_type)
-    provider.from_name = request.from_name
-    provider.from_email = request.from_email
+    provider.from_name = from_name
+    provider.from_email = str(request.from_email).strip()
     
     # Set provider-specific fields with encryption
     if request.provider_type == "smtp":
-        if not all([request.smtp_host, request.smtp_port, request.smtp_username, request.smtp_password]):
+        smtp_host = (request.smtp_host or "").strip()
+        smtp_username = (request.smtp_username or "").strip() or provider.from_email
+        smtp_port = request.smtp_port
+        if not smtp_host or not smtp_port or not smtp_username:
+            raise HTTPException(
+                status_code=400,
+                detail="SMTP requires host, port, and username"
+            )
+        if smtp_port < 1 or smtp_port > 65535:
+            raise HTTPException(
+                status_code=400,
+                detail="SMTP port must be between 1 and 65535"
+            )
+
+        if request.smtp_password is not None and request.smtp_password != "":
+            provider.smtp_password_encrypted = encrypt_value(request.smtp_password)
+        elif not (
+            existing
+            and existing.provider_type == ProviderType.SMTP
+            and existing.smtp_password_encrypted
+        ):
             raise HTTPException(
                 status_code=400,
                 detail="SMTP requires host, port, username, and password"
             )
-        
-        provider.smtp_host = request.smtp_host
-        provider.smtp_port = request.smtp_port
-        provider.smtp_username = request.smtp_username
-        provider.smtp_password_encrypted = encrypt_value(request.smtp_password)
+
+        provider.smtp_host = smtp_host
+        provider.smtp_port = smtp_port
+        provider.smtp_username = smtp_username
         provider.use_tls = request.use_tls if request.use_tls is not None else True
         provider.use_ssl = request.use_ssl if request.use_ssl is not None else False
         provider.sendgrid_webhook_public_key = None
         
     elif request.provider_type == "sendgrid":
-        if not request.sendgrid_api_key:
+        if request.sendgrid_api_key is not None and request.sendgrid_api_key.strip() != "":
+            provider.sendgrid_api_key_encrypted = encrypt_value(request.sendgrid_api_key.strip())
+        elif not (
+            existing
+            and existing.provider_type == ProviderType.SENDGRID
+            and existing.sendgrid_api_key_encrypted
+        ):
             raise HTTPException(
                 status_code=400,
                 detail="SendGrid requires API key"
             )
-        
-        provider.sendgrid_api_key_encrypted = encrypt_value(request.sendgrid_api_key)
         if request.sendgrid_webhook_public_key and request.sendgrid_webhook_public_key.strip():
             provider.sendgrid_webhook_public_key = request.sendgrid_webhook_public_key.strip()
     
@@ -159,6 +187,9 @@ async def connect_email_provider(
         provider_type=provider.provider_type.value,
         from_name=provider.from_name,
         from_email=provider.from_email,
+        smtp_host=provider.smtp_host if provider.provider_type == ProviderType.SMTP else None,
+        smtp_port=provider.smtp_port if provider.provider_type == ProviderType.SMTP else None,
+        smtp_username=provider.smtp_username if provider.provider_type == ProviderType.SMTP else None,
         configured=True
     )
 
@@ -192,6 +223,9 @@ async def get_email_provider(
         provider_type=provider.provider_type.value,
         from_name=provider.from_name,
         from_email=provider.from_email,
+        smtp_host=provider.smtp_host if provider.provider_type == ProviderType.SMTP else None,
+        smtp_port=provider.smtp_port if provider.provider_type == ProviderType.SMTP else None,
+        smtp_username=provider.smtp_username if provider.provider_type == ProviderType.SMTP else None,
         configured=True
     )
 
@@ -214,6 +248,15 @@ async def test_email_provider(
         Success message
     """
     db.expire_on_commit = False
+    enforce_rate_limit("email_provider_test", str(current_user.id))
+
+    target_email = current_user.email
+    if request.to_email and normalize_email(str(request.to_email)) != normalize_email(target_email):
+        raise HTTPException(
+            status_code=403,
+            detail="Test emails can only be sent to your authenticated account email.",
+        )
+
     # Never use another user's provider credentials for a test send.
     providers = db.query(EmailProviderSettings).filter(
         EmailProviderSettings.user_id == current_user.id
@@ -239,7 +282,7 @@ async def test_email_provider(
         user_id=current_user.id,
         provider_settings_id=provider.id,
         provider_type=provider.provider_type.value,
-        to_email=request.to_email,
+        to_email=target_email,
         subject=request.subject,
         body=request.body,
         message_id=f"provider-test:{uuid4()}",
@@ -260,7 +303,7 @@ async def test_email_provider(
     try:
         result = send_email(
             provider_settings=provider,
-            to_email=request.to_email,
+            to_email=target_email,
             subject=request.subject,
             body=request.body,
             custom_args={

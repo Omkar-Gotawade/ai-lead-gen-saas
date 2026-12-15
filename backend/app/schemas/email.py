@@ -71,6 +71,9 @@ class EmailProviderResponse(BaseModel):
     provider_type: str
     from_name: str
     from_email: str
+    smtp_host: Optional[str] = None
+    smtp_port: Optional[int] = None
+    smtp_username: Optional[str] = None
     configured: bool
     
     class Config:
