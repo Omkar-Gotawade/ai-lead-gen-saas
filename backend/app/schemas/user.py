@@ -1,5 +1,5 @@
 """User schemas for authentication."""
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
 from uuid import UUID
 from typing import Optional
@@ -65,4 +65,4 @@ class UserProfileResponse(UserResponse):
 class PasswordChange(BaseModel):
     """Schema for changing password."""
     old_password: str
-    new_password: str
+    new_password: str = Field(..., min_length=8)

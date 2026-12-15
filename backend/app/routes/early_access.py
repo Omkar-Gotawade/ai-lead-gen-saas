@@ -14,7 +14,7 @@ from app.services.early_access_service import (
     get_public_application_status,
     submit_early_access_application,
 )
-from app.services.rate_limiter import enforce_rate_limit
+from app.services.rate_limiter import enforce_rate_limit, get_client_ip
 
 router = APIRouter(prefix="/api/early-access", tags=["Early Access"])
 
@@ -26,7 +26,7 @@ async def apply_for_early_access(
     db: Session = Depends(get_db),
 ):
     """Submit a public early-access application."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     enforce_rate_limit("early_access_apply", client_ip)
 
     application, status_token = submit_early_access_application(
@@ -53,7 +53,7 @@ async def check_early_access_status(
     db: Session = Depends(get_db),
 ):
     """Look up minimal application status using an opaque status verification token."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     enforce_rate_limit("early_access_status", client_ip)
 
     if not token:

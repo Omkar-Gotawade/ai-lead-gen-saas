@@ -8,7 +8,7 @@ from ..schemas.early_access import AcceptInviteRequest, RegistrationConfigRespon
 from ..schemas.user import UserCreate, UserLogin, UserResponse, Token, UserProfileUpdate, UserProfileResponse, PasswordChange, RefreshTokenRequest
 from ..services.auth import AuthService, get_current_user
 from ..services.early_access_service import accept_early_access_invite
-from ..services.rate_limiter import enforce_rate_limit
+from ..services.rate_limiter import enforce_rate_limit, get_client_ip
 from ..services.validation import normalize_email, sanitize_text
 from ..models.user import User
 
@@ -67,7 +67,7 @@ async def accept_invite(
     db: Session = Depends(get_db),
 ):
     """Accept an early-access invitation token and activate a new user account."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     enforce_rate_limit("accept_invite", client_ip)
     return accept_early_access_invite(
         db,
@@ -78,12 +78,13 @@ async def accept_invite(
 
 
 @router.post("/login", response_model=Token)
-async def login(credentials: UserLogin, db: Session = Depends(get_db)):
+async def login(credentials: UserLogin, request: Request, db: Session = Depends(get_db)):
     """
     Login and receive JWT token.
     
     Args:
         credentials: User login credentials
+        request: HTTP request for trusted client IP extraction
         db: Database session
         
     Returns:
@@ -93,7 +94,11 @@ async def login(credentials: UserLogin, db: Session = Depends(get_db)):
         HTTPException: If credentials are invalid
     """
     auth_service = AuthService(db)
-    enforce_rate_limit("login", normalize_email(str(credentials.email)) or "unknown")
+    client_ip = get_client_ip(request)
+    normalized_email = normalize_email(str(credentials.email)) or "unknown"
+    enforce_rate_limit("login_ip", client_ip)
+    enforce_rate_limit("login_ip_account", f"{client_ip}:{normalized_email}")
+    enforce_rate_limit("login_account", normalized_email)
     
     # Authenticate user
     user = auth_service.authenticate_user(credentials.email, credentials.password)

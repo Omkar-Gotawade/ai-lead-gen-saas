@@ -23,6 +23,7 @@ from app.models.lead import Lead
 from app.models.lead_score import LeadScore
 from app.models.lead_tag import LeadTag
 from app.models.email_warmup_domain import EmailWarmupDomain
+from app.models.org_quota import OrgQuota
 from app.models.user import User
 from app.services.auth import get_current_user
 from main import app
@@ -60,6 +61,7 @@ def idor_env():
         LeadScore.__table__,
         LeadTag.__table__,
         EmailWarmupDomain.__table__,
+        OrgQuota.__table__,
     ):
         tbl.create(bind=engine)
 

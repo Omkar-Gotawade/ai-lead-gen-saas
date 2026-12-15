@@ -9,10 +9,15 @@ from ..services.leads import LeadService
 from ..services.auth import get_current_user
 from ..services.quota import (
     QuotaExceededError,
+    commit_ai_generation_quota,
     lock_org_quota,
     raise_quota_http_error,
+    release_ai_generation_quota,
+    reserve_ai_generation_quota,
     reserve_stored_lead_capacity,
 )
+from ..services.rate_limiter import enforce_rate_limit
+from ..services.redis_service import RedisService
 from ..services.validation import normalize_email
 from ..models.user import User
 from ..workers.tasks import enrich_lead_task
@@ -337,10 +342,48 @@ async def enrich_lead(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lead not found"
         )
-    
-    # Enqueue Celery task
-    task = enrich_lead_task.delay(str(lead_id))
-    
+
+    enforce_rate_limit("lead_enrich", str(current_user.id))
+
+    dedup_key = f"dedup:enrich:{current_user.id}:{lead_id}"
+    redis_client = RedisService.get_client()
+    dedup_acquired = False
+    if redis_client:
+        try:
+            dedup_acquired = bool(redis_client.set(dedup_key, "1", ex=60, nx=True))
+        except Exception:
+            dedup_acquired = True
+        if not dedup_acquired:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Lead enrichment job already queued for this lead.",
+            )
+
+    try:
+        reserve_ai_generation_quota(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        if redis_client and dedup_acquired:
+            try:
+                redis_client.delete(dedup_key)
+            except Exception:
+                pass
+        raise_quota_http_error(exc)
+
+    try:
+        task = enrich_lead_task.delay(str(lead_id))
+    except Exception as exc:
+        release_ai_generation_quota(db, current_user.id, count=1)
+        if redis_client and dedup_acquired:
+            try:
+                redis_client.delete(dedup_key)
+            except Exception:
+                pass
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to enqueue lead enrichment task.",
+        ) from exc
+
+    commit_ai_generation_quota(db, current_user.id, count=1)
     return {
         "message": "Lead enrichment job enqueued",
         "lead_id": str(lead_id),
@@ -490,7 +533,13 @@ async def enrich_lead_from_linkedin(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="LinkedIn enrichment not configured. Set ENRICHMENT_API_KEY in environment."
         )
-    
+
+    enforce_rate_limit("lead_enrich", str(current_user.id))
+    try:
+        reserve_ai_generation_quota(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
     try:
         # Call enrichment service
         result = enrich_linkedin_profile(
@@ -500,6 +549,7 @@ async def enrich_lead_from_linkedin(
         )
         
         if not result['success']:
+            release_ai_generation_quota(db, current_user.id, count=1)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"LinkedIn enrichment failed: {result.get('error', 'Unknown error')}"
@@ -518,10 +568,16 @@ async def enrich_lead_from_linkedin(
         
         db.commit()
         db.refresh(lead)
+        commit_ai_generation_quota(db, current_user.id, count=1)
         
         logger.info(f"Successfully enriched lead {lead_id} from LinkedIn")
         
         return lead
+    except HTTPException:
+        raise
+    except Exception:
+        release_ai_generation_quota(db, current_user.id, count=1)
+        raise
         
     except HTTPException:
         raise
