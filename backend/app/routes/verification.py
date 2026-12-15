@@ -20,7 +20,10 @@ async def verify_single_lead(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    lead = db.query(Lead).filter(
+        Lead.id == lead_id,
+        Lead.org_id == current_user.id,
+    ).first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
         
@@ -36,7 +39,15 @@ async def verify_bulk_leads(
 ):
     if not req.lead_ids:
         raise HTTPException(status_code=400, detail="No lead IDs provided")
-        
+
+    unique_ids = set(req.lead_ids)
+    owned_count = db.query(Lead.id).filter(
+        Lead.id.in_(unique_ids),
+        Lead.org_id == current_user.id,
+    ).count()
+    if owned_count != len(unique_ids):
+        raise HTTPException(status_code=404, detail="One or more leads not found")
+
     str_ids = [str(uid) for uid in req.lead_ids]
     task = bulk_verify_leads_task.delay(str_ids)
     
@@ -51,7 +62,10 @@ async def get_lead_verification(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    lead = db.query(Lead).filter(
+        Lead.id == lead_id,
+        Lead.org_id == current_user.id,
+    ).first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
         

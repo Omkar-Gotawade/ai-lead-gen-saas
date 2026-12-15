@@ -290,6 +290,16 @@ class LeadService:
         created_count = 0
         skipped_count = 0
         duplicate_count = 0
+        rejected_quota = 0
+        seen_emails = set()
+
+        remaining_quota = None
+        if org_id:
+            from app.services.quota import reserve_stored_lead_capacity
+
+            _, quota = reserve_stored_lead_capacity(self.db, org_id, 0, allow_partial=True)
+            current_count = self.db.query(func.count(Lead.id)).filter(Lead.org_id == org_id).scalar() or 0
+            remaining_quota = max(0, quota.max_stored_leads - current_count)
         
         for row in reader:
             try:
@@ -309,15 +319,23 @@ class LeadService:
                         func.lower(Lead.email) == email
                     ).first()
 
-                if existing:
+                if existing or email in seen_emails:
                     duplicate_count += 1
-                    if settings.LEAD_DUPLICATE_STRATEGY == 'update':
+                    if existing and settings.LEAD_DUPLICATE_STRATEGY == 'update':
                         existing.first_name = first_name
                         existing.last_name = last_name
                         existing.full_name = f"{first_name} {last_name}"
                         existing.company = company
                         created_count += 1
                     continue
+
+                if remaining_quota is not None and remaining_quota <= 0:
+                    rejected_quota += 1
+                    continue
+
+                seen_emails.add(email)
+                if remaining_quota is not None:
+                    remaining_quota -= 1
 
                 # Create lead from CSV row
                 full_name = f"{first_name} {last_name}"
@@ -345,4 +363,5 @@ class LeadService:
             "added": created_count,
             "skipped": skipped_count,
             "duplicates": duplicate_count,
+            "rejected_quota": rejected_quota,
         }

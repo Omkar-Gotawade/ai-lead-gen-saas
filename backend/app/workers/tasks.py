@@ -5,6 +5,7 @@ from datetime import datetime
 from ..celery_app import celery_app
 from ..database import SessionLocal
 from ..models.lead import Lead
+from ..models.campaign import Campaign
 from ..models.campaign_lead import CampaignLead
 from ..models.inbound_event import InboundEvent
 
@@ -90,18 +91,31 @@ def check_campaign_replies_task(self, campaign_id: str):
     db = SessionLocal()
     
     try:
-        # Get all campaign leads that are still active (not stopped)
-        active_leads = db.query(CampaignLead).filter(
-            CampaignLead.campaign_id == UUID(campaign_id),
+        campaign = db.query(Campaign).filter(Campaign.id == UUID(campaign_id)).first()
+        if not campaign:
+            return {
+                "status": "not_found",
+                "campaign_id": campaign_id,
+                "checked_leads": 0,
+                "stopped_leads": 0,
+            }
+
+        # Get all campaign leads that are still active (not stopped), scoped to campaign owner's org
+        active_leads = db.query(CampaignLead, Lead).join(
+            Lead, CampaignLead.lead_id == Lead.id
+        ).filter(
+            CampaignLead.campaign_id == campaign.id,
+            Lead.org_id == campaign.user_id,
             CampaignLead.status.in_(['pending', 'in_progress'])
         ).all()
-        
+
         stopped_count = 0
-        
-        for campaign_lead in active_leads:
-            # Check if lead has replied
+
+        for campaign_lead, lead in active_leads:
+            # Check if lead has replied within the campaign owner's organization
             reply_event = db.query(InboundEvent).filter(
-                InboundEvent.parsed_from == campaign_lead.lead.email,
+                InboundEvent.org_id == campaign.user_id,
+                InboundEvent.parsed_from == lead.email,
                 InboundEvent.event_type == 'reply',
                 InboundEvent.created_at > campaign_lead.created_at
             ).order_by(InboundEvent.created_at.desc()).first()
@@ -109,7 +123,7 @@ def check_campaign_replies_task(self, campaign_id: str):
             if reply_event and not campaign_lead.replied_at:
                 # Mark lead as replied and stop sequence
                 campaign_lead.replied_at = reply_event.created_at
-                campaign_lead.reply_message_id = reply_event.message_id
+                campaign_lead.reply_message_id = getattr(reply_event, "provider_message_id", None) or getattr(reply_event, "message_id", None)
                 campaign_lead.status = 'stopped'
                 campaign_lead.stop_reason = 'replied'
                 stopped_count += 1
@@ -164,7 +178,7 @@ def send_campaign_step_task(self, campaign_id: str, step_number: int):
     try:
         from ..models.campaign import Campaign
         from ..models.sending_log import SendingLog
-        from ..services.quota import enforce_quota, increment_quota_usage, QuotaExceededError
+        from ..services.quota import reserve_email_send_capacity, QuotaExceededError
         
         # Get campaign
         campaign = db.query(Campaign).filter(Campaign.id == UUID(campaign_id)).first()
@@ -186,11 +200,12 @@ def send_campaign_step_task(self, campaign_id: str, step_number: int):
             print(f"[CELERY] No leads ready for step {step_number}")
             return {"status": "success", "sent": 0, "message": "No leads ready"}
         
-        # Check quota before starting
+        # Check unified atomic email quota before starting
+        account_id = campaign.user_id or campaign.org_id
         try:
-            enforce_quota(db, campaign.org_id, len(ready_leads))
+            reserve_email_send_capacity(db, account_id, count=len(ready_leads))
         except QuotaExceededError as e:
-            print(f"[CELERY] Quota exceeded for org {campaign.org_id}: {str(e)}")
+            print(f"[CELERY] Quota exceeded for org {account_id}: {str(e)}")
             return {"status": "error", "message": str(e), "sent": 0}
         
         sent_count = 0

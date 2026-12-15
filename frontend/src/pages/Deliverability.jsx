@@ -169,7 +169,7 @@ export default function Deliverability() {
 
   if (loading) {
     return (
-      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
         <div className="space-y-2">
           <div className="h-8 w-48 rounded-xl bg-surface-2 animate-pulse" />
           <div className="h-4 w-72 rounded-lg bg-surface-2 animate-pulse" />
@@ -183,31 +183,33 @@ export default function Deliverability() {
     );
   }
 
-  const dkimExists = dnsResults ? Boolean(dnsResults?.dkim?.exists) : false;
-  const spfValid = dnsResults ? Boolean(dnsResults?.spf?.exists && dnsResults?.spf?.valid) : true;
-  const dmarcValid = dnsResults ? Boolean(dnsResults?.dmarc?.exists && dnsResults?.dmarc?.valid) : true;
-  const mxValid = dnsResults ? Boolean(dnsResults?.mx?.exists) : true;
+  const dkimExists = dnsResults ? Boolean(dnsResults?.dkim?.exists) : null;
+  const spfValid = dnsResults ? Boolean(dnsResults?.spf?.exists && dnsResults?.spf?.valid) : null;
+  const dmarcValid = dnsResults ? Boolean(dnsResults?.dmarc?.exists && dnsResults?.dmarc?.valid) : null;
+  const mxValid = dnsResults ? Boolean(dnsResults?.mx?.exists) : null;
 
-  const validRecordsCount = [spfValid, dkimExists, dmarcValid, mxValid].filter(Boolean).length;
-  const authPercentage = Math.round((validRecordsCount / 4) * 100);
+  const validRecordsCount = dnsResults
+    ? [spfValid, dkimExists, dmarcValid, mxValid].filter(Boolean).length
+    : null;
+  const authPercentage = validRecordsCount !== null ? Math.round((validRecordsCount / 4) * 100) : null;
 
-  const score = dnsResults?.overall_score ?? (healthScore?.score ?? (dkimExists ? 98 : 82));
-  const sent = healthScore?.warmup?.used_today ?? (healthScore?.daily_limit?.sent ?? 14);
-  const limit = healthScore?.warmup?.daily_limit ?? (healthScore?.daily_limit?.limit ?? 50);
-  const pct = Math.min(100, Math.round((sent / Math.max(1, limit)) * 100));
+  const score = dnsResults?.overall_score ?? healthScore?.score ?? null;
+  const sent = healthScore?.warmup?.used_today ?? healthScore?.daily_limit?.sent ?? 0;
+  const limit = healthScore?.warmup?.daily_limit ?? healthScore?.daily_limit?.limit ?? null;
+  const pct = limit ? Math.min(100, Math.round((sent / Math.max(1, limit)) * 100)) : 0;
   const domain = mailbox?.from_email?.includes('@')
     ? mailbox.from_email.split('@')[1]
-    : (mailbox?.email?.includes('@') ? mailbox.email.split('@')[1] : 'gmail.com');
+    : (mailbox?.email?.includes('@') ? mailbox.email.split('@')[1] : 'Not configured');
 
-  const spfRecord = dnsResults?.spf?.record || 'v=spf1 include:_spf.google.com ~all';
-  const dkimRecord = dnsResults?.dkim?.exists
-    ? dnsResults.dkim.record
-    : 'No DKIM record found with common selectors';
-  const dmarcRecord = dnsResults?.dmarc?.record || `v=DMARC1; p=quarantine; rua=mailto:dmarc@${domain}`;
-  const mxRecord = dnsResults?.mx?.records?.[0] || 'ASPMX.L.GOOGLE.COM (Priority 1)';
+  const spfRecord = dnsResults ? (dnsResults?.spf?.record || 'No SPF record found') : 'Run DNS verification to inspect record';
+  const dkimRecord = dnsResults
+    ? (dnsResults?.dkim?.exists ? dnsResults.dkim.record : 'No DKIM record found with common selectors')
+    : 'Run DNS verification to inspect record';
+  const dmarcRecord = dnsResults ? (dnsResults?.dmarc?.record || 'No DMARC record found') : 'Run DNS verification to inspect record';
+  const mxRecord = dnsResults ? (dnsResults?.mx?.records?.[0] || 'No MX record found') : 'Run DNS verification to inspect record';
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -218,7 +220,7 @@ export default function Deliverability() {
             </span>
             <span className={`w-1.5 h-1.5 rounded-full ${dkimExists ? 'bg-emerald-500' : 'bg-amber-500'} animate-pulse`} />
             <span className="text-xs text-ink-400 font-medium">
-              {dkimExists ? '99.4% In-box Placement' : '94.2% In-box Placement (DKIM Recommended)'}
+              {dnsResults ? (dkimExists ? 'DKIM Detected' : 'DKIM Not Detected') : 'DNS Check Pending'}
             </span>
           </div>
           <h1 className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
@@ -254,14 +256,14 @@ export default function Deliverability() {
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
             <span>Reputation Score</span>
-            <Shield className={`w-4 h-4 ${score >= 90 ? 'text-emerald-500' : 'text-amber-500'}`} />
+            <Shield className={`w-4 h-4 ${score !== null && score >= 90 ? 'text-emerald-500' : 'text-amber-500'}`} />
           </div>
           <div>
-            <div className={`text-3xl font-display font-extrabold tracking-tight ${score >= 90 ? 'text-emerald-600' : 'text-amber-600'}`}>
-              {score} / 100
+            <div className={`text-3xl font-display font-extrabold tracking-tight ${score !== null && score >= 90 ? 'text-emerald-600' : 'text-ink-900'}`}>
+              {score !== null ? `${score} / 100` : '—'}
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              {score >= 90 ? 'Optimal inbox deliverability' : 'Good deliverability — DKIM setup suggested'}
+              {score === null ? 'Run DNS check or connect mailbox' : (score >= 90 ? 'Strong authentication health' : 'Action recommended on DNS/warmup')}
             </p>
           </div>
         </div>
@@ -273,10 +275,10 @@ export default function Deliverability() {
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-              {sent} / {limit}
+              {limit !== null ? `${sent} / ${limit}` : `${sent} / —`}
             </div>
-            <p className="text-xs text-emerald-600 mt-1 font-medium">
-              {limit - sent} sends remaining today
+            <p className="text-xs text-ink-400 mt-1 font-medium">
+              {limit !== null ? `${Math.max(0, limit - sent)} sends remaining today` : 'Daily limit unavailable'}
             </p>
           </div>
         </div>
@@ -288,25 +290,25 @@ export default function Deliverability() {
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-              {authPercentage}%
+              {authPercentage !== null ? `${authPercentage}%` : 'Not checked'}
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              {validRecordsCount} of 4 protocols aligned
+              {validRecordsCount !== null ? `${validRecordsCount} of 4 protocols aligned` : 'Click Verify DNS to check'}
             </p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-            <span>Spam Trap Risk</span>
-            <Lock className="w-4 h-4 text-emerald-500" />
+            <span>Blacklist Status</span>
+            <Lock className="w-4 h-4 text-ink-400" />
           </div>
           <div>
-            <div className="text-3xl font-display font-extrabold text-emerald-600 tracking-tight">
-              0.0%
+            <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+              Not monitored
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              Zero blacklists detected
+              Automated blacklist feeds not configured
             </p>
           </div>
         </div>
@@ -323,19 +325,19 @@ export default function Deliverability() {
                 Health Score
               </span>
               <span className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider ${
-                score >= 90 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'
+                score !== null && score >= 90 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'
               }`}>
-                {score >= 90 ? 'Prime Status' : 'Action Recommended'}
+                {score === null ? 'Pending Check' : (score >= 90 ? 'Prime Status' : 'Action Recommended')}
               </span>
             </div>
 
-            <ScoreGauge score={score} />
+            <ScoreGauge score={score ?? 0} />
 
             {/* Daily Send Volume Tracker */}
             <div className="w-full p-4 rounded-2xl bg-surface-1 border border-border-subtle text-left space-y-2">
               <div className="flex justify-between text-xs font-bold">
-                <span className="text-ink-600">Daily Warmup Capacity</span>
-                <span className="text-ink-900">{sent} / {limit}</span>
+                <span className="text-ink-600">Daily Send Capacity</span>
+                <span className="text-ink-900">{limit !== null ? `${sent} / ${limit}` : `${sent} / —`}</span>
               </div>
               <div className="w-full rounded-full h-2 bg-surface-3 overflow-hidden">
                 <div
@@ -344,7 +346,9 @@ export default function Deliverability() {
                 />
               </div>
               <p className="text-[11px] text-ink-400 text-center pt-1">
-                Automated Warmup: <strong>Day 14 of 21</strong> (Ceiling +5 daily)
+                {healthScore?.warmup?.days_active != null
+                  ? <>Warmup Day <strong>{healthScore.warmup.days_active}</strong></>
+                  : 'Warmup schedule based on account activity'}
               </p>
             </div>
 
@@ -380,28 +384,28 @@ export default function Deliverability() {
                   title: 'Sender Policy Framework (SPF)', 
                   desc: 'Authorizes mail servers to dispatch emails on behalf of your domain.',
                   record: spfRecord,
-                  status: spfValid ? 'valid' : 'missing'
+                  status: spfValid === null ? 'not checked' : (spfValid ? 'valid' : 'missing')
                 },
                 { 
                   type: 'DKIM', 
                   title: 'DomainKeys Identified Mail (DKIM)', 
                   desc: 'Cryptographically signs outgoing messages to verify authenticity.',
                   record: dkimRecord,
-                  status: dkimExists ? 'valid' : 'not configured'
+                  status: dkimExists === null ? 'not checked' : (dkimExists ? 'valid' : 'not configured')
                 },
                 { 
                   type: 'DMARC', 
                   title: 'DMARC Policy Enforcement', 
                   desc: 'Instructs recipient mail servers how to treat unauthorized spoofed mail.',
                   record: dmarcRecord,
-                  status: dmarcValid ? 'valid' : 'missing'
+                  status: dmarcValid === null ? 'not checked' : (dmarcValid ? 'valid' : 'missing')
                 },
                 { 
                   type: 'MX', 
                   title: 'Mail Exchange (MX)', 
                   desc: 'Confirms your domain can accept incoming reply messages and bounces.',
                   record: mxRecord,
-                  status: mxValid ? 'valid' : 'missing'
+                  status: mxValid === null ? 'not checked' : (mxValid ? 'valid' : 'missing')
                 },
               ].map((rec) => {
                 const isValid = rec.status === 'valid';
@@ -419,7 +423,7 @@ export default function Deliverability() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h4 className="font-bold text-xs text-ink-900">{rec.title}</h4>
-                          <span className={`px-1.5 py-0.2 rounded font-bold text-[9px] uppercase ${
+                          <span className={`px-1.5 py-0.5 rounded font-bold text-[9px] uppercase ${
                             isValid
                               ? 'bg-emerald-500/10 text-emerald-600' 
                               : 'bg-amber-500/10 text-amber-600'
@@ -465,26 +469,30 @@ export default function Deliverability() {
             </div>
 
             <div className="space-y-2 text-xs">
-              {!dkimExists && (
+              {dnsResults && !dkimExists && (
                 <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    <strong>DKIM selector not detected:</strong> Add a DKIM TXT record (e.g. from Google Workspace or your custom email host) to achieve 100% cryptographic signature verification and maximize inbox delivery.
+                    <strong>DKIM selector not detected:</strong> Add a DKIM TXT record (e.g. from Google Workspace or your custom email host) to improve cryptographic signature verification.
                   </span>
                 </div>
               )}
-              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-surface-1 border border-border-subtle">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="text-ink-600">
-                  Domain warmup ramp is in the safe zone. Current daily ceiling of {limit} sends provides optimal sender velocity.
-                </span>
-              </div>
-              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-surface-1 border border-border-subtle">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="text-ink-600">
-                  Custom link tracking domain is SSL-isolated, ensuring recipient firewalls do not flag URLs as third-party redirects.
-                </span>
-              </div>
+              {limit !== null && (
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-surface-1 border border-border-subtle">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                  <span className="text-ink-600">
+                    Current daily send ceiling is {limit} sends ({sent} used today).
+                  </span>
+                </div>
+              )}
+              {!dnsResults && (
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-surface-1 border border-border-subtle">
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <span className="text-ink-600">
+                    Click <strong>Verify DNS</strong> above to inspect live SPF, DKIM, DMARC, and MX records for {domain}.
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

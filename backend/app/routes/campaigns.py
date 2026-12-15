@@ -1,10 +1,11 @@
 """Campaign management routes."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
-from typing import List, Annotated
+from typing import Any, Dict, List, Annotated, Optional
 from uuid import UUID
 from pydantic import BaseModel
+import time
 
 from app.database import get_db
 from app.models.user import User
@@ -14,6 +15,8 @@ from app.models.campaign_lead import CampaignLead, CampaignLeadStatus
 from app.models.lead import Lead
 from app.models.lead_score import LeadScore
 from app.models.email_provider import EmailProviderSettings, ProviderType
+from app.models.org_quota import OrgQuota
+from app.models.email_warmup_domain import EmailWarmupDomain
 from app.schemas.campaign import (
     CampaignCreate,
     CampaignUpdate,
@@ -27,12 +30,40 @@ from app.schemas.campaign import (
 from app.services.auth import get_current_user
 from app.services.rate_limiter import enforce_rate_limit
 from app.services.sequence_generation_agent import generate_sequence
-from app.services.campaign_preflight import evaluate_campaign_preflight
-from app.services.campaign_guard import sent_today_count, strict_safe_mode_daily_cap
+from app.services.campaign_preflight import evaluate_campaign_preflight, is_lead_sendable
+from app.services.campaign_guard import user_daily_send_usage_count
+from app.services.quota import (
+    QuotaExceededError,
+    commit_ai_generation_quota,
+    effective_daily_email_limit,
+    enforce_active_campaign_quota,
+    get_quota_status,
+    lock_org_quota,
+    raise_quota_http_error,
+    release_ai_generation_quota,
+    reserve_ai_generation_quota,
+    reserve_email_send_capacity,
+)
 from app.services.spam_check_service import get_user_sending_behavior
+from app.services.dns_checker import DNSCheckerService
 
 router = APIRouter()
 logger = __import__("logging").getLogger(__name__)
+_DNS_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_DNS_CACHE_TTL_SECONDS = 300.0
+
+
+def _get_cached_dns_check(domain: str) -> Dict[str, Any]:
+    now = time.monotonic()
+    cached = _DNS_CACHE.get(domain)
+    if cached and (now - cached[0]) < _DNS_CACHE_TTL_SECONDS:
+        return cached[1]
+    try:
+        result = DNSCheckerService().check_domain(domain)
+        _DNS_CACHE[domain] = (now, result)
+        return result
+    except Exception as exc:
+        return {"domain": domain, "error": str(exc)}
 
 
 def _note_onboarding(function_name: str, db: Session, user_id) -> None:
@@ -48,6 +79,11 @@ def _note_onboarding(function_name: str, db: Session, user_id) -> None:
 class EnqueueLeadsRequest(BaseModel):
     """Request to enqueue leads to a campaign."""
     lead_ids: List[str]
+
+
+class ActivateCampaignRequest(BaseModel):
+    """Optional activation payload requiring warning acknowledgement when warnings exist."""
+    acknowledge_warnings: bool = False
 
 
 def _campaign_preflight(db: Session, campaign: Campaign, current_user: User) -> dict:
@@ -91,8 +127,41 @@ def _campaign_preflight(db: Session, campaign: Campaign, current_user: User) -> 
         )
     else:
         has_mailbox = False
+
+    sender_domain = ""
+    dns_check = None
+    if has_mailbox and mailbox:
+        if mailbox.from_email and "@" in mailbox.from_email:
+            sender_domain = mailbox.from_email.split("@", 1)[1].strip().lower()
+        if sender_domain:
+            dns_check = _get_cached_dns_check(sender_domain)
+        else:
+            dns_check = {"domain": "", "error": "Sender domain is missing"}
+
+    quota_status = get_quota_status(db, current_user.id)
+    org_quota_info = {
+        "used": quota_status["emails_sent"],
+        "limit": quota_status["email_limit"],
+    }
+
+    warmup_row = None
+    if sender_domain:
+        warmup_row = db.query(EmailWarmupDomain).filter(
+            EmailWarmupDomain.org_id == current_user.id,
+            EmailWarmupDomain.domain == sender_domain,
+        ).first()
+    warmup_info = (
+        {
+            "domain": warmup_row.domain,
+            "daily_limit": warmup_row.daily_limit,
+            "emails_sent_today": warmup_row.emails_sent_today,
+        }
+        if warmup_row is not None
+        else None
+    )
+
     sending_behavior = get_user_sending_behavior(db, current_user.id)
-    daily_limit = strict_safe_mode_daily_cap(db, current_user.id)
+    daily_limit = effective_daily_email_limit(db, current_user.id)
 
     result = evaluate_campaign_preflight(
         campaign_id=campaign.id,
@@ -100,21 +169,35 @@ def _campaign_preflight(db: Session, campaign: Campaign, current_user: User) -> 
         enrolled_leads=enrolled_leads,
         has_mailbox=has_mailbox,
         sending_behavior=sending_behavior,
-        sent_today=sent_today_count(db, current_user.id),
+        sent_today=user_daily_send_usage_count(db, current_user.id),
         daily_limit=daily_limit,
         lead_score_eligibilities=lead_score_eligibilities,
+        dns_check=dns_check,
+        org_quota=org_quota_info,
+        warmup_status=warmup_info,
+        quota_status=quota_status,
+        campaign_is_active=campaign.status == CampaignStatus.ACTIVE,
     )
     from app.services.onboarding_logic import content_readiness_findings, merge_preflight
 
+    spf_ok = bool(dns_check and not dns_check.get("error") and dns_check.get("spf", {}).get("valid"))
+    dkim_ok = bool(dns_check and not dns_check.get("error") and dns_check.get("dkim", {}).get("exists"))
     extra = content_readiness_findings(
         str(campaign.id),
         steps,
         [lead for _, lead in enrolled_leads],
+        spf_configured=spf_ok,
+        dkim_configured=dkim_ok,
     )
     return merge_preflight(result, extra)
 
 
-def _require_campaign_preflight_ready(db: Session, campaign: Campaign, current_user: User) -> None:
+def _require_campaign_preflight_ready(
+    db: Session,
+    campaign: Campaign,
+    current_user: User,
+    acknowledge_warnings: bool = False,
+) -> dict:
     preflight = _campaign_preflight(db, campaign, current_user)
     blockers = [
         finding["message"]
@@ -130,6 +213,21 @@ def _require_campaign_preflight_ready(db: Session, campaign: Campaign, current_u
                 "preflight": preflight,
             },
         )
+    if preflight.get("warning_count", 0) > 0 and not acknowledge_warnings:
+        warnings = [
+            finding["message"]
+            for finding in preflight["findings"]
+            if finding["severity"] == "warning"
+        ]
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Acknowledge readiness warnings before activating.",
+                "warnings": warnings,
+                "preflight": preflight,
+            },
+        )
+    return preflight
 
 
 @router.get("/campaigns", response_model=List[CampaignResponse])
@@ -228,6 +326,23 @@ async def generate_campaign_sequence(
     """
     enforce_rate_limit("ai_generate", str(current_user.id))
 
+    quota = lock_org_quota(db, current_user.id)
+    if request.number_of_steps > quota.max_sequence_steps:
+        raise_quota_http_error(
+            QuotaExceededError(
+                f"Requested {request.number_of_steps} steps exceeds your sequence step limit ({quota.max_sequence_steps}).",
+                resource="sequence_steps",
+                used=request.number_of_steps,
+                limit=quota.max_sequence_steps,
+                remaining=quota.max_sequence_steps,
+            )
+        )
+
+    try:
+        reserve_ai_generation_quota(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
     # Create campaign
     db_campaign = Campaign(
         user_id=current_user.id,
@@ -241,6 +356,7 @@ async def generate_campaign_sequence(
     db.refresh(db_campaign)
 
     steps_created = []
+    ai_committed = False
 
     try:
         generated_steps = await generate_sequence(
@@ -251,6 +367,8 @@ async def generate_campaign_sequence(
             tone=request.tone,
             number_of_steps=request.number_of_steps
         )
+        commit_ai_generation_quota(db, current_user.id, count=1)
+        ai_committed = True
         
         for g_step in generated_steps:
             db_step = SequenceStep(
@@ -275,6 +393,8 @@ async def generate_campaign_sequence(
         logger = logging.getLogger(__name__)
         logger.exception("Failed to generate AI sequence for campaign %s", db_campaign.id)
         db.rollback()
+        if not ai_committed:
+            release_ai_generation_quota(db, current_user.id, count=1)
         persisted_campaign = db.query(Campaign).filter(Campaign.id == db_campaign.id).first()
         if persisted_campaign:
             db.delete(persisted_campaign)
@@ -469,16 +589,24 @@ async def enqueue_leads_to_campaign(
             detail="One or more lead IDs are invalid or do not belong to you"
         )
         
-    # Enforce Sprint 3 Send Eligibility Rules
-    from app.models.lead_score import SendEligibility
+    # Enforce shared Send Eligibility & DNC/Unsubscribe/Bounce Rules
+    lead_score_eligibilities = {}
+    if leads:
+        score_rows = db.query(LeadScore.contact_id, LeadScore.send_eligibility).filter(
+            LeadScore.contact_id.in_([lead.id for lead in leads])
+        ).order_by(LeadScore.updated_at.desc()).all()
+        for contact_id, eligibility in score_rows:
+            lead_score_eligibilities.setdefault(contact_id, eligibility)
+
     invalid_leads = [
-        lead.email for lead in leads 
-        if lead.send_eligibility != SendEligibility.SENDABLE.value
+        lead.email
+        for lead in leads
+        if not is_lead_sendable(lead, lead_score_eligibilities.get(lead.id))
     ]
     if invalid_leads:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot enqueue leads that are not SENDABLE: {', '.join(invalid_leads)}"
+            detail=f"Cannot enqueue leads that are not eligible/SENDABLE: {', '.join(invalid_leads)}"
         )
     
     enqueued_count = 0
@@ -521,36 +649,45 @@ async def enqueue_leads_to_campaign(
 async def activate_campaign(
     campaign_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)]
+    db: Annotated[Session, Depends(get_db)],
+    request: Optional[ActivateCampaignRequest] = Body(default=None),
 ):
     """
     Activate a campaign and trigger sending for all enrolled leads.
-    
-    Args:
-        campaign_id: Campaign ID
-        current_user: Authenticated user
-        db: Database session
-        
-    Returns:
-        Success message
+    Idempotent: activating an already-active campaign returns cleanly without resetting schedules.
     """
     from datetime import datetime
-    
-    # Verify campaign exists and belongs to user
-    campaign = db.query(Campaign).filter(
+
+    # Verify campaign exists and belongs to user (row-locked for idempotent transition)
+    campaign_query = db.query(Campaign).filter(
         Campaign.id == campaign_id,
         Campaign.user_id == current_user.id
-    ).first()
-    
+    )
+    if hasattr(campaign_query, "with_for_update"):
+        campaign_query = campaign_query.with_for_update()
+    campaign = campaign_query.first()
+
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
 
-    _require_campaign_preflight_ready(db, campaign, current_user)
+    if campaign.status == CampaignStatus.ACTIVE:
+        return {
+            "message": "Campaign is already active",
+            "already_active": True,
+            "status": "active",
+        }
+
+    ack = isinstance(request, ActivateCampaignRequest) and bool(request.acknowledge_warnings)
+    _require_campaign_preflight_ready(db, campaign, current_user, acknowledge_warnings=ack)
+    try:
+        enforce_active_campaign_quota(db, current_user.id, excluding_campaign_id=getattr(campaign, "id", None))
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
 
     # Update campaign status
     campaign.status = CampaignStatus.ACTIVE
-    
-    # Set next_run_at for all pending/in_progress leads to now
+
+    # Set next_run_at for pending/in_progress leads
     now = datetime.utcnow()
     db.query(CampaignLead).filter(
         CampaignLead.campaign_id == campaign_id,
@@ -561,11 +698,15 @@ async def activate_campaign(
     ).update({
         "next_run_at": now
     }, synchronize_session=False)
-    
+
     db.commit()
     _note_onboarding("note_campaign_launched", db, current_user.id)
 
-    return {"message": "Campaign activated successfully"}
+    return {
+        "message": "Campaign activated successfully",
+        "already_active": False,
+        "status": "active",
+    }
 
 
 @router.post("/{campaign_id}/pause")
@@ -667,54 +808,35 @@ async def test_send(
     
     For QA testing of warm-up limits and throttling.
     """
-    from datetime import date, datetime
-    from ..models.sending_log import SendingLog
-    from ..models.email_warmup_domain import EmailWarmupDomain
-    
+    from datetime import datetime
+    from ..models.email_provider import ProviderType
+    from ..models.sending_log import SendingLog, SendStatus
+
     recipient = payload.get("to")
     if not recipient:
         raise HTTPException(status_code=400, detail="Recipient email required")
-    
-    # Check today's quota
-    today = date.today()
-    sent_today = db.query(SendingLog).filter(
-        SendingLog.user_id == current_user.id,
-        SendingLog.created_at >= datetime.combine(today, datetime.min.time()),
-        SendingLog.status == "sent"
-    ).count()
-    
-    # Get warmup limit
-    warmup_domain = db.query(EmailWarmupDomain).filter(
-        EmailWarmupDomain.org_id == current_user.id
-    ).first()
-    
-    daily_limit = warmup_domain.daily_limit if warmup_domain else 50
-    
-    # Check if over limit
-    if sent_today >= daily_limit:
-        raise HTTPException(
-            status_code=429,
-            detail={
-                "error": "Daily sending limit reached",
-                "limit": daily_limit,
-                "sent_today": sent_today,
-                "reset_at": "midnight UTC"
-            }
-        )
-    
+
+    try:
+        capacity = reserve_email_send_capacity(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
     # Log the "send" (for testing, we don't actually send)
     log = SendingLog(
         user_id=current_user.id,
         lead_id=None,
         to_email=recipient,
         subject=payload.get("subject", "Test Email"),
-        provider_type="test",
-        status="sent"
+        provider_type=ProviderType.SMTP,
+        status=SendStatus.SENT,
+        sent_at=datetime.utcnow(),
     )
     db.add(log)
     db.commit()
-    
-    remaining = daily_limit - (sent_today + 1)
+
+    daily_limit = capacity["limit"]
+    sent_today = capacity["used"]
+    remaining = max(0, daily_limit - (sent_today + 1))
     
     return {
         "status": "sent",

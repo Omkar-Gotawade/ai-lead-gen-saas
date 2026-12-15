@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Mail,
   Plus,
@@ -52,6 +53,7 @@ export default function Mailboxes() {
     smtp_username: '',
     smtp_password: '',
     sendgrid_api_key: '',
+    sendgrid_webhook_public_key: '',
     from_email: '',
     from_name: ''
   });
@@ -59,11 +61,16 @@ export default function Mailboxes() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, id: null });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [healthSummary, setHealthSummary] = useState(null);
 
   const fetchMailboxes = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/api/email-provider/me');
+      const [res, healthRes] = await Promise.all([
+        api.get('/api/email-provider/me'),
+        api.get('/api/deliverability/health').catch(() => ({ data: null })),
+      ]);
+      setHealthSummary(healthRes.data || null);
       if (res.data) {
         setMailboxes([res.data]);
       } else {
@@ -115,6 +122,7 @@ export default function Mailboxes() {
         payload.smtp_password = form.smtp_password;
       } else {
         payload.sendgrid_api_key = form.sendgrid_api_key;
+        payload.sendgrid_webhook_public_key = form.sendgrid_webhook_public_key;
       }
 
       await api.post('/api/email-provider/connect', payload);
@@ -155,6 +163,7 @@ export default function Mailboxes() {
       smtp_username: '',
       smtp_password: '',
       sendgrid_api_key: '',
+      sendgrid_webhook_public_key: '',
       from_email: '',
       from_name: ''
     });
@@ -172,7 +181,7 @@ export default function Mailboxes() {
   const totalDailyLimit = activeCount * 50;
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -235,30 +244,32 @@ export default function Mailboxes() {
 
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-            <span>Warmup Status</span>
+            <span>Daily Quota</span>
             <Clock className="w-4 h-4 text-brand-600" />
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-              Day 14 <span className="text-sm font-medium text-ink-400">/ 21</span>
+              {healthSummary?.daily_limit
+                ? <>{healthSummary.daily_limit.sent} <span className="text-sm font-medium text-ink-400">/ {healthSummary.daily_limit.limit}</span></>
+                : '—'}
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              Ramping smoothly (+5 sends/day)
+              {healthSummary?.daily_limit ? 'Emails sent today vs daily limit' : 'Connect a mailbox to view daily quota'}
             </p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-            <span>Domain Health</span>
+            <span>Deliverability Score</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-emerald-600 tracking-tight">
-              99.4%
+              {healthSummary?.score != null ? `${healthSummary.score} / 100` : 'Not checked'}
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              SPF, DKIM, DMARC Aligned
+              {healthSummary?.score != null ? 'From Deliverability health check' : 'Run DNS check in Deliverability'}
             </p>
           </div>
         </div>
@@ -266,14 +277,16 @@ export default function Mailboxes() {
 
       {/* ── Main Layout: Mailboxes List & Side Sentinel ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
+
         {/* Left: Mailbox Cards (8 Cols) */}
         <div className="lg:col-span-8 space-y-5">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-bold uppercase tracking-wider text-ink-500">
               Active Sending Accounts ({mailboxes.length})
             </h2>
-            <span className="text-xs text-brand-600 font-semibold">100% In Good Standing</span>
+            <span className="text-xs text-ink-500 font-semibold">
+              {mailboxes.length > 0 ? 'Configured' : 'Not configured'}
+            </span>
           </div>
 
           {mailboxes.length === 0 ? (
@@ -292,13 +305,13 @@ export default function Mailboxes() {
             <div className="space-y-4">
               {mailboxes.map((box) => {
                 const domain = box.from_email?.split('@')[1] || 'domain.com';
-                const providerLabel = box.provider_type === 'smtp' 
+                const providerLabel = box.provider_type === 'smtp'
                   ? (box.smtp_host?.includes('gmail') ? 'Google Workspace' : box.smtp_host?.includes('office365') ? 'Microsoft 365' : 'Custom SMTP')
                   : 'SendGrid API';
 
                 return (
-                  <div 
-                    key={box.id} 
+                  <div
+                    key={box.id}
                     className="glass-card rounded-3xl p-6 relative overflow-hidden transition-all hover:border-brand-500/30 group"
                   >
                     {/* Top Accent Line */}
@@ -338,6 +351,7 @@ export default function Mailboxes() {
                               smtp_username: box.smtp_username || '',
                               smtp_password: '',
                               sendgrid_api_key: '',
+                              sendgrid_webhook_public_key: '',
                               from_email: box.from_email || '',
                               from_name: box.from_name || ''
                             });
@@ -361,7 +375,7 @@ export default function Mailboxes() {
 
                     {/* Account Specs & Health Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5">
-                      
+
                       {/* Provider Info */}
                       <div className="p-3.5 rounded-2xl bg-surface-1 border border-border-subtle">
                         <span className="text-[10px] font-bold text-ink-400 uppercase tracking-wider block mb-1">
@@ -381,27 +395,39 @@ export default function Mailboxes() {
                         <span className="text-[10px] font-bold text-ink-400 uppercase tracking-wider block mb-1">
                           DNS Authentication
                         </span>
-                        <div className="font-bold text-emerald-600 text-xs flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          SPF & DKIM Validated
+                        <div className="font-bold text-ink-800 text-xs flex items-center gap-1.5">
+                          <ShieldCheck className="w-3.5 h-3.5 text-brand-500" />
+                          <Link to="/deliverability" className="hover:underline text-brand-600">
+                            Check SPF, DKIM & DMARC
+                          </Link>
                         </div>
                         <p className="text-[11px] text-ink-400 mt-0.5">
-                          DMARC Policy: Strict
+                          Live DNS verification in Deliverability
                         </p>
                       </div>
 
                       {/* Daily Send Limit */}
                       <div className="p-3.5 rounded-2xl bg-surface-1 border border-border-subtle">
                         <span className="text-[10px] font-bold text-ink-400 uppercase tracking-wider block mb-1">
-                          Warmup Bandwidth
+                          Daily Send Quota
                         </span>
                         <div className="font-bold text-ink-900 text-xs flex items-center justify-between">
-                          <span>0 / 50 sent today</span>
-                          <span className="text-emerald-600 font-mono text-[11px]">100% Free</span>
+                          <span>
+                            {healthSummary?.daily_limit
+                              ? `${healthSummary.daily_limit.sent} / ${healthSummary.daily_limit.limit} sent today`
+                              : 'Quota unavailable'}
+                          </span>
                         </div>
-                        <div className="w-full bg-surface-3 rounded-full h-1.5 mt-2 overflow-hidden">
-                          <div className="bg-emerald-500 h-full rounded-full w-[4%]" />
-                        </div>
+                        {healthSummary?.daily_limit && (
+                          <div className="w-full bg-surface-3 rounded-full h-1.5 mt-2 overflow-hidden">
+                            <div
+                              className="bg-emerald-500 h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, Math.round((healthSummary.daily_limit.sent / Math.max(1, healthSummary.daily_limit.limit)) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
 
                     </div>
@@ -414,7 +440,7 @@ export default function Mailboxes() {
 
         {/* Right: Deliverability Best Practices & Presets (4 Cols) */}
         <div className="lg:col-span-4 space-y-6">
-          
+
           {/* Multi-Mailbox Rotation Card */}
           <div className="glass-card rounded-3xl p-6 space-y-4">
             <div className="flex items-center gap-3">
@@ -454,7 +480,7 @@ export default function Mailboxes() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
               Add Another Sending Provider
             </h3>
-            
+
             <div className="space-y-2.5">
               {[
                 { id: 'google', name: 'Google Workspace', desc: 'OAuth & App Passwords', icon: Globe },
@@ -490,13 +516,19 @@ export default function Mailboxes() {
 
       {/* ── Connect Mailbox Modal ── */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Connect sending mailbox"
+          onKeyDown={(e) => { if (e.key === 'Escape') { setShowModal(false); resetForm(); } }}
+        >
           <div
             className="fixed inset-0 bg-black/65 backdrop-blur-md transition-opacity"
             onClick={() => { setShowModal(false); resetForm(); }}
           />
           <div
-            className="relative w-full max-w-lg overflow-hidden rounded-3xl glass-card bg-surface-0 border border-border-subtle shadow-2xl z-10 animate-in zoom-in-95 duration-150"
+            className="relative w-full max-w-lg overflow-hidden rounded-3xl glass-card bg-surface-0 border border-border-subtle shadow-2xl z-10"
           >
             {/* Modal Header */}
             <div className="flex justify-between items-center px-6 py-5 border-b border-border-subtle">
@@ -619,13 +651,23 @@ export default function Mailboxes() {
                   )}
 
                   {form.provider_type === 'sendgrid' && (
-                    <PasswordInput
-                      label="SendGrid API Key"
-                      placeholder="SG.xxxxxxxxxxxxx"
-                      value={form.sendgrid_api_key}
-                      onChange={e => setForm({ ...form, sendgrid_api_key: e.target.value })}
-                      required
-                    />
+                    <>
+                      <PasswordInput
+                        label="SendGrid API Key"
+                        placeholder="SG.xxxxxxxxxxxxx"
+                        value={form.sendgrid_api_key}
+                        onChange={e => setForm({ ...form, sendgrid_api_key: e.target.value })}
+                        helperText="Stored encrypted; never share this key in feedback or support messages."
+                        required
+                      />
+                      <Input
+                        label="SendGrid Event Webhook Public Key"
+                        placeholder="Paste the ECDSA public key from SendGrid"
+                        value={form.sendgrid_webhook_public_key}
+                        onChange={e => setForm({ ...form, sendgrid_webhook_public_key: e.target.value })}
+                        helperText="Optional. Required to verify signed webhook events and process delivery or unsubscribe updates."
+                      />
+                    </>
                   )}
 
                   <div className="flex gap-3 pt-4 border-t border-border-subtle">
@@ -654,13 +696,13 @@ export default function Mailboxes() {
       {/* Disconnect Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}
-        onClose={() => setDeleteDialog({ isOpen: false, id: null })}
+        onCancel={() => setDeleteDialog({ isOpen: false, id: null })}
         onConfirm={handleDelete}
         title="Disconnect Mailbox"
-        description="Are you sure you want to remove this mailbox? Active campaigns using this address will be paused."
+        message="Are you sure you want to remove this mailbox? Active campaigns using this address will be paused."
         confirmLabel="Disconnect"
-        variant="destructive"
-        isLoading={isDeleting}
+        variant="danger"
+        loading={isDeleting}
       />
     </div>
   );

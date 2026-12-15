@@ -94,7 +94,8 @@ class RedisService:
         lead_id: str,
         subject: str,
         body: str,
-        context: str = ""
+        context: str = "",
+        idempotency_key: Optional[str] = None,
     ) -> str:
         """
         Generate a unique message ID based on recipients content.
@@ -112,8 +113,12 @@ class RedisService:
         Returns:
             str: Unique message ID (hex hash)
         """
-        # Create deterministic hash from email components
-        content = f"{user_id}:{lead_id}:{subject}:{body}:{context}"
+        # Campaign sends use a stable step identity even if a template changes
+        # between retries. Other sends retain content-based deduplication.
+        if idempotency_key is not None:
+            content = f"{user_id}:{lead_id}:identity:{idempotency_key}"
+        else:
+            content = f"{user_id}:{lead_id}:{subject}:{body}:{context}"
         hash_obj = hashlib.sha256(content.encode('utf-8'))
         message_id = hash_obj.hexdigest()[:32]  # First 32 chars
         return message_id

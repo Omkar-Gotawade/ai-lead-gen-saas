@@ -1,14 +1,26 @@
 """Authentication routes."""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from ..config import settings
 from ..database import get_db
+from ..schemas.early_access import AcceptInviteRequest, RegistrationConfigResponse
 from ..schemas.user import UserCreate, UserLogin, UserResponse, Token, UserProfileUpdate, PasswordChange, RefreshTokenRequest
 from ..services.auth import AuthService, get_current_user
+from ..services.early_access_service import accept_early_access_invite
 from ..services.rate_limiter import enforce_rate_limit
 from ..services.validation import normalize_email
 from ..models.user import User
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@router.get("/registration-config", response_model=RegistrationConfigResponse)
+async def get_registration_config():
+    """Return public registration mode flags."""
+    return RegistrationConfigResponse(
+        open_registration_enabled=settings.OPEN_REGISTRATION_ENABLED,
+        early_access_only=settings.EARLY_ACCESS_ONLY,
+    )
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -24,8 +36,14 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
         UserResponse: Created user information
         
     Raises:
-        HTTPException: If email already exists
+        HTTPException: If registration is gated or email already exists
     """
+    if not settings.OPEN_REGISTRATION_ENABLED or settings.EARLY_ACCESS_ONLY:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Open registration is disabled during early access. Please request access or use an invitation link.",
+        )
+
     auth_service = AuthService(db)
     
     # Check if user already exists
@@ -39,6 +57,23 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
     # Create new user
     user = auth_service.create_user(user_data)
     return user
+
+
+@router.post("/accept-invite", response_model=Token, status_code=status.HTTP_201_CREATED)
+async def accept_invite(
+    payload: AcceptInviteRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Accept an early-access invitation token and activate a new user account."""
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_rate_limit("accept_invite", client_ip)
+    return accept_early_access_invite(
+        db,
+        raw_token=payload.token,
+        password=payload.password,
+        password_confirm=payload.password_confirm,
+    )
 
 
 @router.post("/login", response_model=Token)
@@ -66,6 +101,11 @@ async def login(credentials: UserLogin, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not getattr(user, "is_active", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is suspended or inactive",
         )
     
     # Create access token
@@ -98,6 +138,8 @@ async def refresh_token(payload: RefreshTokenRequest, db: Session = Depends(get_
     user = auth_service.get_user_by_email(email)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not getattr(user, "is_active", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is suspended or inactive")
 
     access_token = auth_service.create_access_token(data={"sub": user.email})
     new_refresh_token = auth_service.create_refresh_token(data={"sub": user.email})

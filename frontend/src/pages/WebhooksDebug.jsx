@@ -8,7 +8,9 @@ import {
   Eye,
   Ban,
   Filter,
-  RefreshCw
+  RefreshCw,
+  Clock,
+  AlertTriangle
 } from 'lucide-react';
 import api from '../api/axios';
 
@@ -48,7 +50,14 @@ export default function WebhooksDebug() {
         allEvents = allEvents.concat(sendGridResponse.value.data.events);
       }
 
-      const unique = Array.from(new Map(allEvents.map((e) => [e.id, e])).values());
+      const filteredEvents = filter === 'all'
+        ? allEvents
+        : allEvents.filter((event) => (
+          filter === 'sent'
+            ? ['sent', 'accepted', 'processed'].includes(event.event_type)
+            : event.event_type === filter
+        ));
+      const unique = Array.from(new Map(filteredEvents.map((e) => [e.id, e])).values());
       unique.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       setEvents(unique);
 
@@ -90,9 +99,14 @@ export default function WebhooksDebug() {
   const getEventIcon = (type) => {
     switch (type) {
       case 'sent':      return <Send         className="w-3.5 h-3.5" />;
+      case 'accepted':  return <Send         className="w-3.5 h-3.5" />;
+      case 'processed': return <Send         className="w-3.5 h-3.5" />;
       case 'delivered': return <CheckCircle  className="w-3.5 h-3.5" />;
+      case 'pending':   return <Clock        className="w-3.5 h-3.5" />;
+      case 'ambiguous': return <AlertTriangle className="w-3.5 h-3.5" />;
       case 'reply':     return <Reply        className="w-3.5 h-3.5" />;
       case 'bounce':    return <AlertCircle  className="w-3.5 h-3.5" />;
+      case 'failed':    return <AlertCircle  className="w-3.5 h-3.5" />;
       case 'spam':      return <Ban          className="w-3.5 h-3.5" />;
       case 'open':      return <Eye          className="w-3.5 h-3.5" />;
       default:          return <Inbox        className="w-3.5 h-3.5" />;
@@ -106,15 +120,36 @@ export default function WebhooksDebug() {
       case 'open':      return 'default';
       case 'bounce':    return 'destructive';
       case 'spam':      return 'destructive';
-      case 'sent':      return 'secondary';
+      case 'failed':    return 'destructive';
+      case 'ambiguous': return 'warning';
+      case 'pending':   return 'secondary';
+      case 'sent':      return 'info';
+      case 'accepted':  return 'info';
+      case 'processed': return 'info';
       default:          return 'secondary';
+    }
+  };
+
+  const getEventLabel = (type) => {
+    switch (type) {
+      case 'sent':
+      case 'accepted':
+      case 'processed': return 'Provider accepted';
+      case 'delivered': return 'Delivered';
+      case 'pending': return 'Pending';
+      case 'ambiguous': return 'Outcome ambiguous';
+      case 'failed': return 'Not accepted';
+      default: return type;
     }
   };
 
   const FILTERS = [
     { id: 'all',       label: 'All Events', icon: Filter },
-    { id: 'sent',      label: 'Sent',       icon: Send },
+    { id: 'sent',      label: 'Accepted',   icon: Send },
     { id: 'delivered', label: 'Delivered',  icon: CheckCircle },
+    { id: 'pending',   label: 'Pending',    icon: Clock },
+    { id: 'ambiguous', label: 'Ambiguous',  icon: AlertTriangle },
+    { id: 'failed',    label: 'Failed',     icon: AlertCircle },
     { id: 'reply',     label: 'Replies',    icon: Reply },
     { id: 'bounce',    label: 'Bounces',    icon: AlertCircle },
     { id: 'spam',      label: 'Spam',       icon: Ban },
@@ -126,7 +161,9 @@ export default function WebhooksDebug() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="page-title">Email Events</h1>
-          <p className="page-subtitle mt-0.5">Monitor real-time delivery events and webhooks</p>
+          <p className="page-subtitle mt-0.5">
+            Provider acceptance and delivery are tracked as separate events.
+          </p>
         </div>
         <Button
           variant="outline"
@@ -262,7 +299,7 @@ export default function WebhooksDebug() {
                           className="flex items-center gap-1 w-fit"
                         >
                           {getEventIcon(event.event_type)}
-                          <span className="capitalize">{event.event_type}</span>
+                          <span>{getEventLabel(event.event_type)}</span>
                         </Badge>
                       </td>
                       <td

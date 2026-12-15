@@ -39,6 +39,24 @@ class AuditLogger:
             f"timestamp={datetime.utcnow().isoformat()}"
         )
 
+    @staticmethod
+    def log_admin_action(
+        action: str,
+        *,
+        actor_id: UUID,
+        target_user_id: UUID,
+        details: str,
+    ) -> None:
+        """Record an auditable admin quota or account status change."""
+        logger.info(
+            "ADMIN_ACTION | action=%s | actor_id=%s | target_user_id=%s | details=%s | timestamp=%s",
+            action,
+            actor_id,
+            target_user_id,
+            details,
+            datetime.utcnow().isoformat(),
+        )
+
         # TODO: In production, also store in dedicated audit_log table
         # This ensures audit trail persists even if logs are rotated
 

@@ -15,7 +15,10 @@ async def get_contact(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    contact = db.query(Lead).filter(Lead.id == id).first()
+    contact = db.query(Lead).filter(
+        Lead.id == id,
+        Lead.org_id == current_user.id,
+    ).first()
     if not contact:
         raise HTTPException(status_code=404, detail="Contact not found")
     return contact

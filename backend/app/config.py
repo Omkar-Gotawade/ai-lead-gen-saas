@@ -94,6 +94,28 @@ class Settings(BaseSettings):
 
     # Onboarding can be disabled without changing campaign, discovery, or sending.
     ONBOARDING_ENABLED: bool = True
+
+    # Explicit comma-separated emails eligible for admin bootstrap CLI.
+    ADMIN_EMAILS: str = ""
+
+    # Environment & Frontend URL
+    ENVIRONMENT: str = "development"
+    FRONTEND_URL: str = "http://localhost:5173"
+
+    # Phase C2: Controlled Alpha Registration & Early Access
+    OPEN_REGISTRATION_ENABLED: bool = False
+    EARLY_ACCESS_ONLY: bool = True
+    EARLY_ACCESS_INVITE_EXPIRE_HOURS: int = 72
+
+    # Phase C3: Configurable Alpha Quota Defaults
+    DEFAULT_MAX_ACTIVE_CAMPAIGNS: int = 2
+    DEFAULT_MAX_STORED_LEADS: int = 500
+    DEFAULT_MONTHLY_DISCOVERY_LIMIT: int = 200
+    DEFAULT_DAILY_EMAIL_LIMIT: int = 30
+    DEFAULT_MAX_SEQUENCE_STEPS: int = 4
+    DEFAULT_DAILY_AI_GENERATION_LIMIT: int = 50
+    DISCOVERY_STALE_JOB_MINUTES: int = 60
+    DISCOVERY_RECOVERY_INTERVAL_SECONDS: float = 300.0
     
     @validator("BACKEND_CORS_ORIGINS", pre=True)
     def assemble_cors_origins(cls, v):

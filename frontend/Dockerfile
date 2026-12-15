@@ -1,4 +1,4 @@
-FROM node:18-slim AS builder
+FROM node:24-slim AS builder
 
 WORKDIR /app
 
@@ -6,14 +6,14 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies
-RUN npm install
+RUN npm ci
 
 # Copy app files and build
 COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:18-slim
+FROM node:24-slim
 
 WORKDIR /app
 

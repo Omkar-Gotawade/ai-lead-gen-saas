@@ -37,7 +37,7 @@ const Settings = () => {
   });
 
   // AI Configuration State
-  const [aiConfig, setAiConfig] = useState({ api_key: '', has_key: false });
+  const [aiConfig, setAiConfig] = useState({ provider: 'Google Gemini', model: '', is_configured: false });
 
   /* ─── Data fetching ─────────────────────────────────────────── */
   const fetchProfile = useCallback(async () => {
@@ -57,10 +57,14 @@ const Settings = () => {
     try {
       const res = await api.get('/api/ai-config/me');
       if (res.data) {
-        setAiConfig({ api_key: '', has_key: !!res.data.api_key });
+        setAiConfig({
+          provider: res.data.provider || 'Google Gemini',
+          model: res.data.model || '',
+          is_configured: Boolean(res.data.is_configured),
+        });
       }
     } catch {
-      // No AI config yet
+      // No AI config available
     }
   }, []);
 
@@ -107,30 +111,8 @@ const Settings = () => {
     }
   };
 
-  const handleAiConfigSave = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      const payload = {};
-      if (aiConfig.api_key) {
-        payload.api_key = aiConfig.api_key;
-      } else if (!aiConfig.has_key) {
-        toast.error('API key is required for AI configuration');
-        setLoading(false);
-        return;
-      }
-      await api.post('/api/ai-config/configure', payload);
-      toast.success('AI configuration saved successfully');
-      fetchAiConfig();
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Failed to save AI configuration');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -162,11 +144,10 @@ const Settings = () => {
           <button
             key={id}
             onClick={() => setActiveTab(id)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-              activeTab === id
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${activeTab === id
                 ? 'bg-surface-0 text-brand-600 shadow-sm border border-border-subtle'
                 : 'text-ink-500 hover:text-ink-900'
-            }`}
+              }`}
           >
             <Icon className="w-4 h-4" />
             <span>{label}</span>
@@ -176,7 +157,7 @@ const Settings = () => {
 
       {/* ── Tab 1: Profile ── */}
       {activeTab === 'profile' && (
-        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl animate-in fade-in duration-200">
+        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl">
           <div className="flex items-center gap-3 pb-4 border-b border-border-subtle">
             <div className="w-10 h-10 rounded-2xl bg-brand-500/10 text-brand-600 flex items-center justify-center font-bold">
               <User className="w-5 h-5" />
@@ -227,7 +208,7 @@ const Settings = () => {
 
       {/* ── Tab 2: Security ── */}
       {activeTab === 'security' && (
-        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl animate-in fade-in duration-200">
+        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl">
           <div className="flex items-center gap-3 pb-4 border-b border-border-subtle">
             <div className="w-10 h-10 rounded-2xl bg-brand-500/10 text-brand-600 flex items-center justify-center font-bold">
               <ShieldCheck className="w-5 h-5" />
@@ -278,7 +259,7 @@ const Settings = () => {
 
       {/* ── Tab 3: AI Config ── */}
       {activeTab === 'ai' && (
-        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl animate-in fade-in duration-200">
+        <div className="glass-card rounded-3xl p-6 md:p-8 space-y-6 max-w-2xl">
           <div className="flex items-center gap-3 pb-4 border-b border-border-subtle">
             <div className="w-10 h-10 rounded-2xl bg-purple-500/10 text-purple-600 flex items-center justify-center font-bold">
               <Brain className="w-5 h-5" />
@@ -287,42 +268,33 @@ const Settings = () => {
               <h3 className="font-display font-bold text-ink-900 text-base">
                 Generative AI Integration
               </h3>
-              <p className="text-xs text-ink-400">Configure your custom Gemini or OpenAI key for sequence generation</p>
+              <p className="text-xs text-ink-400">Server-managed AI provider status for sequence drafting and lead research</p>
             </div>
           </div>
 
           <div className="p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20 flex items-start gap-3">
             <Sparkles className="w-4 h-4 text-brand-600 mt-0.5 shrink-0" />
             <p className="text-xs text-ink-700 leading-relaxed font-medium">
-              API keys are AES-256 encrypted before persistence. They power automatic sequence drafting, lead profile enrichment, and personalized icebreaker generation.
+              AI credentials are managed by the server environment. Per-user custom API keys are not stored by this workspace.
             </p>
           </div>
 
-          <form onSubmit={handleAiConfigSave} className="space-y-4">
-            <PasswordInput
-              label="AI API Key (Google Gemini / OpenAI / Anthropic)"
-              value={aiConfig.api_key}
-              onChange={(e) => setAiConfig({ ...aiConfig, api_key: e.target.value })}
-              placeholder={aiConfig.has_key ? '••••••••••••••••••••••••' : 'Enter AI provider key'}
-              helperText={
-                aiConfig.has_key
-                  ? '✓ Active Key Saved — Leave blank to keep current configuration'
-                  : 'Enter your AI developer key to enable live sequence generation'
-              }
-              required={!aiConfig.has_key}
-            />
-
-            <div className="pt-4 flex justify-end">
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn-primary-glow px-6 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" />
-                <span>{loading ? 'Saving...' : 'Save AI Configuration'}</span>
-              </button>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-2xl bg-surface-1 border border-border-subtle">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Provider</div>
+              <div className="mt-1 text-sm font-bold text-ink-900">{aiConfig.provider}</div>
             </div>
-          </form>
+            <div className="p-4 rounded-2xl bg-surface-1 border border-border-subtle">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Model</div>
+              <div className="mt-1 text-sm font-bold text-ink-900 font-mono">{aiConfig.model || 'Default'}</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-surface-1 border border-border-subtle">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Status</div>
+              <div className={`mt-1 text-sm font-bold ${aiConfig.is_configured ? 'text-emerald-600' : 'text-amber-600'}`}>
+                {aiConfig.is_configured ? 'Configured' : 'Not configured'}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

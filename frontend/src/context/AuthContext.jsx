@@ -18,6 +18,15 @@ export const AuthProvider = ({ children }) => {
   }
 
   useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null)
+      setLoading(false)
+    }
+    window.addEventListener('auth:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized)
+  }, [])
+
+  useEffect(() => {
     const token = localStorage.getItem('token')
 
     if (token) {
@@ -29,7 +38,6 @@ export const AuthProvider = ({ children }) => {
           if (parsedUser.id) {
             setUser(parsedUser)
             setLoading(false)
-            return
           }
         } catch {
           // Invalid cached user — fall through to fetch
@@ -41,6 +49,7 @@ export const AuthProvider = ({ children }) => {
           setUser(userInfo)
           localStorage.setItem('user', JSON.stringify(userInfo))
         } else {
+          setUser(null)
           localStorage.removeItem('token')
           localStorage.removeItem('user')
         }
@@ -70,6 +79,20 @@ export const AuthProvider = ({ children }) => {
     return response
   }
 
+  const acceptInvite = async (token, password, passwordConfirm) => {
+    const response = await authAPI.acceptInvite(token, password, passwordConfirm)
+    const { access_token } = response.data || {}
+    if (access_token) {
+      localStorage.setItem('token', access_token)
+      const userInfo = await fetchUserInfo()
+      if (userInfo) {
+        setUser(userInfo)
+        localStorage.setItem('user', JSON.stringify(userInfo))
+      }
+    }
+    return response
+  }
+
   const verifyEmail = async (payload) => {
     const response = await authAPI.verifyEmail(payload)
     const { access_token } = response.data || {}
@@ -94,6 +117,7 @@ export const AuthProvider = ({ children }) => {
     user,
     login,
     signup,
+    acceptInvite,
     verifyEmail,
     logout,
     loading,

@@ -18,7 +18,12 @@ async def get_company(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    company = db.query(Company).filter(Company.id == id).first()
+    company = (
+        db.query(Company)
+        .join(Lead, Lead.company_id == Company.id)
+        .filter(Company.id == id, Lead.org_id == current_user.id)
+        .first()
+    )
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
     return company
@@ -29,5 +34,8 @@ async def get_company_contacts(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    contacts = db.query(Lead).filter(Lead.company_id == id).all()
+    contacts = db.query(Lead).filter(
+        Lead.company_id == id,
+        Lead.org_id == current_user.id,
+    ).all()
     return contacts

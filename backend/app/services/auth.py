@@ -179,5 +179,22 @@ async def get_current_user(
     user = auth_service.get_user_by_email(email=token_data.email)
     if user is None:
         raise credentials_exception
-    
+    if not getattr(user, "is_active", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is suspended or inactive",
+        )
+
     return user
+
+
+async def require_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Require an active user with admin role."""
+    if not getattr(current_user, "is_active", True) or getattr(current_user, "role", "user") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required",
+        )
+    return current_user

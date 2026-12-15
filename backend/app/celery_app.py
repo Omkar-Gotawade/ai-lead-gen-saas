@@ -35,4 +35,8 @@ celery_app.conf.beat_schedule = {
         'task': 'check_pending_campaigns',
         'schedule': 60.0,  # Run every 60 seconds
     },
+    'reconcile-stale-discovery-jobs': {
+        'task': 'reconcile_stale_discovery_jobs',
+        'schedule': settings.DISCOVERY_RECOVERY_INTERVAL_SECONDS,
+    },
 }

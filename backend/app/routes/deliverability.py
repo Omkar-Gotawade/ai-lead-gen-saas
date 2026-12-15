@@ -1,7 +1,7 @@
 """
 Deliverability and email health endpoints.
 """
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import Dict, List
 import uuid
@@ -558,7 +558,12 @@ async def create_warmup_domain(
     This starts tracking warm-up for a domain, beginning with 10 emails/day
     and gradually increasing the daily limit.
     """
-    org_id = request.org_id or current_user.id
+    if request.org_id is not None and request.org_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot create warmup domain for another organization",
+        )
+    org_id = current_user.id
     
     try:
         # Check if domain already exists for this org

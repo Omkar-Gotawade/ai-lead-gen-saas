@@ -9,31 +9,31 @@ import { Mail, ArrowRight, Shield, Zap, TrendingUp, Users, RefreshCw } from 'luc
 import PasswordInput from '../components/ui/PasswordInput'
 
 const FEATURES = [
-  { icon: Zap,        text: 'AI-powered lead discovery across 50M+ contacts' },
+  { icon: Zap, text: 'AI-powered lead discovery across 50M+ contacts' },
   { icon: TrendingUp, text: 'Automated multi-step email sequences' },
-  { icon: Mail,       text: 'Real-time deliverability monitoring' },
-  { icon: Shield,     text: 'Smart personalization with Gemini AI' },
+  { icon: Mail, text: 'Real-time deliverability monitoring' },
+  { icon: Shield, text: 'Smart personalization with Gemini AI' },
 ]
 
 const STATS = [
-  { val: '10×',   lab: 'Faster outreach' },
-  { val: '50M+',  lab: 'Contacts indexed' },
+  { val: '10×', lab: 'Faster outreach' },
+  { val: '50M+', lab: 'Contacts indexed' },
   { val: '99.9%', lab: 'Uptime SLA' },
 ]
 
 export default function Login() {
-  const [email, setEmail]             = useState('')
-  const [password, setPassword]       = useState('')
-  const [error, setError]             = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
   const [isUnverified, setIsUnverified] = useState(false)
-  const [resending, setResending]     = useState(false)
+  const [resending, setResending] = useState(false)
   const [resendSuccess, setResendSuccess] = useState('')
   const [resendCountdown, setResendCountdown] = useState(0)
-  const [loading, setLoading]         = useState(false)
-  const { login }                     = useAuth()
-  const navigate                      = useNavigate()
-  const [searchParams]                = useSearchParams()
-  const showTutorialNote              = searchParams.get('tutorial') === '1'
+  const [loading, setLoading] = useState(false)
+  const { login } = useAuth()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const showTutorialNote = searchParams.get('tutorial') === '1'
 
   useEffect(() => {
     if (resendCountdown <= 0) return
@@ -210,8 +210,8 @@ export default function Login() {
                   {resendCountdown > 0
                     ? `Resend in ${resendCountdown}s`
                     : resending
-                    ? 'Sending...'
-                    : 'Resend Verification'}
+                      ? 'Sending...'
+                      : 'Resend Verification'}
                 </button>
 
                 <button
@@ -261,8 +261,10 @@ export default function Login() {
             {/* Password */}
             <div className="auth-field">
               <div className="auth-label-row">
-                <label className="auth-label">Password</label>
-                <a href="#" className="auth-forgot">Forgot password?</a>
+                <label className="auth-label" htmlFor="login-password">Password</label>
+                <span className="auth-forgot text-xs text-ink-400" title="Password resets are handled by your workspace admin during alpha">
+                  Alpha support via admin
+                </span>
               </div>
               <PasswordInput
                 id="login-password"

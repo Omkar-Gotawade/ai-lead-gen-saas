@@ -7,6 +7,12 @@ from ..database import get_db
 from ..schemas.lead import LeadCreate, LeadUpdate, LeadResponse, LeadListResponse
 from ..services.leads import LeadService
 from ..services.auth import get_current_user
+from ..services.quota import (
+    QuotaExceededError,
+    lock_org_quota,
+    raise_quota_http_error,
+    reserve_stored_lead_capacity,
+)
 from ..services.validation import normalize_email
 from ..models.user import User
 from ..workers.tasks import enrich_lead_task
@@ -23,15 +29,42 @@ async def bulk_add_leads(
     Bulk add leads.
     """
     lead_service = LeadService(db)
+    quota = lock_org_quota(db, current_user.id)
+    from sqlalchemy import func
+    from ..models.lead import Lead as LeadModel
+
+    current_count = db.query(func.count(LeadModel.id)).filter(LeadModel.org_id == current_user.id).scalar() or 0
+    remaining = max(0, quota.max_stored_leads - current_count)
+
     created_leads = []
+    skipped_duplicate = 0
+    rejected_quota = 0
+    seen_emails = set()
     for lead_data in leads:
-        lead_data.email = normalize_email(str(lead_data.email))
+        normalized = normalize_email(str(lead_data.email))
+        lead_data.email = normalized
+        if normalized in seen_emails or db.query(LeadModel.id).filter(
+            LeadModel.org_id == current_user.id,
+            LeadModel.email == normalized,
+        ).first():
+            skipped_duplicate += 1
+            continue
+        if remaining <= 0:
+            rejected_quota += 1
+            continue
         try:
             lead = lead_service.create_lead(lead_data, org_id=current_user.id)
             created_leads.append(lead)
+            seen_emails.add(normalized)
+            remaining -= 1
         except ValueError:
-            pass # Skip duplicates or conflicts
-    return {"message": f"Successfully added {len(created_leads)} leads", "added": len(created_leads)}
+            skipped_duplicate += 1
+    return {
+        "message": f"Successfully added {len(created_leads)} leads",
+        "added": len(created_leads),
+        "skipped_duplicate": skipped_duplicate,
+        "rejected_quota": rejected_quota,
+    }
 
 
 
@@ -103,6 +136,20 @@ async def create_lead(
     """
     lead_service = LeadService(db)
     lead_data.email = normalize_email(str(lead_data.email))
+    from ..models.lead import Lead as LeadModel
+
+    if db.query(LeadModel.id).filter(
+        LeadModel.org_id == current_user.id,
+        LeadModel.email == lead_data.email,
+    ).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lead with this email already exists",
+        )
+    try:
+        reserve_stored_lead_capacity(db, current_user.id, 1, allow_partial=False)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
     try:
         lead = lead_service.create_lead(lead_data, org_id=current_user.id)
         return lead
@@ -252,7 +299,8 @@ async def upload_csv(
             "message": "CSV uploaded successfully",
             "added": summary["added"],
             "skipped": summary["skipped"],
-            "duplicates": summary["duplicates"]
+            "duplicates": summary["duplicates"],
+            "rejected_quota": summary.get("rejected_quota", 0),
         }
     except Exception as e:
         raise HTTPException(
@@ -282,7 +330,7 @@ async def enrich_lead(
         HTTPException: If lead not found
     """
     lead_service = LeadService(db)
-    lead = lead_service.get_lead(lead_id)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
     
     if not lead:
         raise HTTPException(
@@ -425,7 +473,7 @@ async def enrich_lead_from_linkedin(
     logger = logging.getLogger(__name__)
     
     lead_service = LeadService(db)
-    lead = lead_service.get_lead(lead_id)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
     
     if not lead:
         raise HTTPException(
@@ -485,6 +533,54 @@ async def enrich_lead_from_linkedin(
         )
 
 
+@router.post("/bulk/tags", status_code=status.HTTP_202_ACCEPTED)
+async def bulk_add_tags(
+    lead_ids: List[UUID],
+    tags: List[str],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Add tags to multiple leads in bulk."""
+    from ..models.lead_tag import LeadTag
+
+    if not lead_ids or not tags:
+        raise HTTPException(status_code=400, detail="lead_ids and tags are required")
+
+    # Verify all leads exist and belong to the authenticated user before mutating
+    from ..models.lead import Lead
+
+    unique_ids = set(lead_ids)
+    owned_count = db.query(Lead.id).filter(
+        Lead.id.in_(unique_ids),
+        Lead.org_id == current_user.id,
+    ).count()
+    if owned_count != len(unique_ids):
+        raise HTTPException(status_code=404, detail="One or more leads not found")
+
+    added_count = 0
+
+    for lead_id in lead_ids:
+        for tag in tags:
+            # Check if tag exists
+            existing = db.query(LeadTag).filter(
+                LeadTag.lead_id == lead_id,
+                LeadTag.tag == tag
+            ).first()
+
+            if not existing:
+                lead_tag = LeadTag(lead_id=lead_id, tag=tag)
+                db.add(lead_tag)
+                added_count += 1
+
+    db.commit()
+
+    return {
+        "message": "Bulk tag operation completed",
+        "leads_processed": len(lead_ids),
+        "tags_added": added_count
+    }
+
+
 @router.post("/{lead_id}/tags", status_code=status.HTTP_201_CREATED)
 async def add_lead_tag(
     lead_id: UUID,
@@ -496,7 +592,7 @@ async def add_lead_tag(
     from ..models.lead_tag import LeadTag
     
     lead_service = LeadService(db)
-    lead = lead_service.get_lead(lead_id)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
     
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
@@ -514,7 +610,7 @@ async def add_lead_tag(
     lead_tag = LeadTag(lead_id=lead_id, tag=tag)
     db.add(lead_tag)
     db.commit()
-    
+
     return {"message": "Tag added successfully", "tag": tag}
 
 
@@ -529,7 +625,7 @@ async def remove_lead_tag(
     from ..models.lead_tag import LeadTag
     
     lead_service = LeadService(db)
-    lead = lead_service.get_lead(lead_id)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
     
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
@@ -545,7 +641,7 @@ async def remove_lead_tag(
     
     db.delete(lead_tag)
     db.commit()
-    
+
     return {"message": "Tag removed successfully"}
 
 
@@ -559,7 +655,7 @@ async def get_lead_tags(
     from ..models.lead_tag import LeadTag
     
     lead_service = LeadService(db)
-    lead = lead_service.get_lead(lead_id)
+    lead = lead_service.get_lead(lead_id, org_id=current_user.id)
     
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
@@ -569,47 +665,4 @@ async def get_lead_tags(
     return {
         "lead_id": str(lead_id),
         "tags": [tag.tag for tag in tags]
-    }
-
-
-@router.post("/bulk/tags", status_code=status.HTTP_202_ACCEPTED)
-async def bulk_add_tags(
-    lead_ids: List[UUID],
-    tags: List[str],
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Add tags to multiple leads in bulk."""
-    from ..models.lead_tag import LeadTag
-    
-    if not lead_ids or not tags:
-        raise HTTPException(status_code=400, detail="lead_ids and tags are required")
-    
-    # Verify leads exist
-    lead_service = LeadService(db)
-    added_count = 0
-    
-    for lead_id in lead_ids:
-        lead = lead_service.get_lead(lead_id)
-        if not lead:
-            continue
-        
-        for tag in tags:
-            # Check if tag exists
-            existing = db.query(LeadTag).filter(
-                LeadTag.lead_id == lead_id,
-                LeadTag.tag == tag
-            ).first()
-            
-            if not existing:
-                lead_tag = LeadTag(lead_id=lead_id, tag=tag)
-                db.add(lead_tag)
-                added_count += 1
-    
-    db.commit()
-    
-    return {
-        "message": "Bulk tag operation completed",
-        "leads_processed": len(lead_ids),
-        "tags_added": added_count
     }

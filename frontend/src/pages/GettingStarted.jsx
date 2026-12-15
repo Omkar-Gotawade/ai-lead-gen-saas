@@ -223,7 +223,7 @@ export default function GettingStarted() {
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-5xl mx-auto space-y-8">
       <header className="space-y-2">
         <span className="text-xs font-bold uppercase tracking-wider text-brand-600">Tutorial for new accounts</span>
         <h1 className="text-3xl font-display font-extrabold text-ink-900">Create your first campaign and leads</h1>
@@ -360,7 +360,7 @@ export default function GettingStarted() {
                         </p>
                       )}
                       {latestCampaign ? (
-                        <Link to={`/campaigns/${latestCampaign.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:underline">
+                        <Link to={`/campaigns/${latestCampaign.id}#campaign-preflight`} className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:underline">
                           Open Campaign Preflight <ArrowRight className="w-3.5 h-3.5" />
                         </Link>
                       ) : (

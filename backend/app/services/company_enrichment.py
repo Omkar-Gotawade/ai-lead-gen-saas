@@ -7,8 +7,10 @@ Uses Google Gemini AI to:
 - Extract key insights
 """
 from typing import Dict, Optional
+from uuid import UUID
 import logging
 import google.generativeai as genai
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -33,40 +35,48 @@ class CompanyEnrichmentService:
         company_name: Optional[str],
         company_description: Optional[str],
         raw_content: str,
-        domain: str
+        domain: str,
+        *,
+        db: Optional[Session] = None,
+        org_id: Optional[UUID] = None,
+        skip_quota_reservation: bool = False,
     ) -> Dict[str, any]:
-        """Enrich company data using AI.
-        
-        Args:
-            company_name: Extracted company name (may be None)
-            company_description: Extracted description (may be None)
-            raw_content: Raw scraped content from website
-            domain: Company domain
-            
-        Returns:
-            Dict with enriched data:
-            {
-                'summary': str,
-                'industry': str,
-                'pain_points': List[str],
-                'key_insights': str,
-                'confidence': str ('high', 'medium', 'low')
-            }
-        """
+        """Enrich company data using AI with atomic daily AI quota enforcement."""
+        from app.database import SessionLocal
+        from app.services.quota import (
+            QuotaExceededError,
+            commit_ai_generation_quota,
+            release_ai_generation_quota,
+            reserve_ai_generation_quota,
+        )
+
+        # Deterministic preparation before reserving quota
+        content_sample = self._prepare_content(raw_content, company_name, company_description)
+        prompt = self._build_enrichment_prompt(content_sample, domain)
+        full_prompt = (
+            "You are a business intelligence analyst specializing in B2B company research.\n\n"
+            + prompt
+        )
+
+        own_session = False
+        quota_db = db
+        reserved = False
+        committed = False
+
+        if org_id is not None and not skip_quota_reservation:
+            if quota_db is None:
+                quota_db = SessionLocal()
+                own_session = True
+            try:
+                reserve_ai_generation_quota(quota_db, org_id, count=1)
+                reserved = True
+            except QuotaExceededError as exc:
+                logger.warning("AI quota exceeded during company enrichment for org %s: %s", org_id, exc)
+                if own_session:
+                    quota_db.close()
+                return self._fallback_enrichment(company_name, company_description, domain)
+
         try:
-            # Prepare content for AI (limit size)
-            content_sample = self._prepare_content(raw_content, company_name, company_description)
-            
-            # Build prompt
-            prompt = self._build_enrichment_prompt(content_sample, domain)
-            
-            # Build full prompt with system context
-            full_prompt = (
-                "You are a business intelligence analyst specializing in B2B company research.\n\n"
-                + prompt
-            )
-            
-            # Call Gemini
             response = self.client.generate_content(
                 full_prompt,
                 generation_config=genai.types.GenerationConfig(
@@ -74,18 +84,30 @@ class CompanyEnrichmentService:
                     max_output_tokens=500,
                 )
             )
-            
-            # Parse response
+            if reserved and quota_db is not None and org_id is not None:
+                commit_ai_generation_quota(quota_db, org_id, count=1)
+                committed = True
+
             ai_response = response.text.strip()
             enriched_data = self._parse_ai_response(ai_response)
-            
+
             logger.info(f"Successfully enriched company data for {domain}")
             return enriched_data
-            
+
         except Exception as e:
+            if reserved and not committed and quota_db is not None and org_id is not None:
+                # Release only on definite pre-request/non-ambiguous failures; keep ambiguous outcomes counted.
+                msg = str(e).lower()
+                definite_markers = ("api_key", "invalid argument", "permission denied", "unauthorized", "400", "401", "403")
+                if any(marker in msg for marker in definite_markers) or isinstance(e, ValueError):
+                    release_ai_generation_quota(quota_db, org_id, count=1)
+                else:
+                    commit_ai_generation_quota(quota_db, org_id, count=1)
             logger.error(f"Failed to enrich company {domain}: {str(e)}")
-            # Return fallback data
             return self._fallback_enrichment(company_name, company_description, domain)
+        finally:
+            if own_session and quota_db is not None:
+                quota_db.close()
     
     def _prepare_content(
         self,
@@ -219,20 +241,20 @@ def enrich_company_data(
     raw_content: str,
     domain: str,
     api_key: str,
-    model: str = "gemini-1.5-flash"
+    model: str = "gemini-1.5-flash",
+    *,
+    db: Optional[Session] = None,
+    org_id: Optional[UUID] = None,
+    skip_quota_reservation: bool = False,
 ) -> Dict[str, any]:
-    """Convenience function to enrich company data.
-    
-    Args:
-        company_name: Company name
-        company_description: Company description
-        raw_content: Raw scraped content
-        domain: Company domain
-        api_key: Google Gemini API key
-        model: Gemini model to use
-        
-    Returns:
-        Enriched data dict
-    """
+    """Convenience function to enrich company data."""
     service = CompanyEnrichmentService(api_key=api_key, model=model)
-    return service.enrich_company(company_name, company_description, raw_content, domain)
+    return service.enrich_company(
+        company_name,
+        company_description,
+        raw_content,
+        domain,
+        db=db,
+        org_id=org_id,
+        skip_quota_reservation=skip_quota_reservation,
+    )

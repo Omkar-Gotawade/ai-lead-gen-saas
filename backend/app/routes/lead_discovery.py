@@ -23,6 +23,14 @@ from ..schemas.lead_discovery import (
 from ..workers.lead_discovery_worker import run_lead_discovery
 from ..workers.keyword_search_worker import run_keyword_search
 from ..routes.auth import get_current_user
+from ..services.quota import (
+    QuotaExceededError,
+    lock_org_quota,
+    raise_quota_http_error,
+    reserve_discovery_quota,
+    reserve_stored_lead_capacity,
+    settle_discovery_quota,
+)
 from ..services.rate_limiter import enforce_rate_limit
 from ..services.audit_logger import AuditLogger
 from ..services.validation import normalize_email
@@ -115,6 +123,11 @@ async def start_lead_discovery(
     max_results = min(request.max_results or 25, hard_cap)
 
     try:
+        reserve_discovery_quota(db, current_user.id, max_results)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
+    try:
         job = LeadDiscoveryJob(
             id=uuid.uuid4(),
             user_id=current_user.id,
@@ -128,6 +141,8 @@ async def start_lead_discovery(
             domains_found=0,
             domains_crawled=0,
             leads_created=0,
+            quota_reserved=max_results,
+            quota_settled=False,
             created_at=datetime.utcnow(),
         )
         db.add(job)
@@ -153,6 +168,7 @@ async def start_lead_discovery(
             logger.error("Failed to enqueue Celery task: %s", e)
             job.status = "failed"
             job.error_message = f"Failed to start background task: {e}"
+            settle_discovery_quota(db, job.id, 0, failed=True)
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -309,6 +325,11 @@ async def save_lead_from_card(
         )
         return {"message": "Lead already exists", "lead_id": str(existing.id), "duplicate": True}
 
+    try:
+        reserve_stored_lead_capacity(db, current_user.id, 1, allow_partial=False)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
     # Build name from decision maker or fall back to company
     if dd.decision_maker_name:
         name_parts = dd.decision_maker_name.strip().split(" ", 1)
@@ -404,8 +425,14 @@ async def bulk_import_leads(
         DiscoveredDomain.discovery_job_id == job_id,
     ).all()
 
-    imported, skipped_duplicate, skipped_no_email, skipped_rejected, failed = 0, 0, 0, 0, 0
+    imported, skipped_duplicate, skipped_no_email, skipped_rejected, rejected_quota, failed = 0, 0, 0, 0, 0, 0
     lead_ids = []
+    seen_emails = set()
+
+    from sqlalchemy import func
+    quota = lock_org_quota(db, current_user.id)
+    current_lead_count = db.query(func.count(Lead.id)).filter(Lead.org_id == current_user.id).scalar() or 0
+    remaining_lead_quota = max(0, quota.max_stored_leads - current_lead_count)
 
     for dd in domains:
         try:
@@ -421,9 +448,14 @@ async def bulk_import_leads(
                 Lead.org_id == current_user.id,
                 Lead.email == lead_email,
             ).first()
-            if existing:
+            if existing or lead_email in seen_emails:
                 skipped_duplicate += 1
-                lead_ids.append(str(existing.id))
+                if existing:
+                    lead_ids.append(str(existing.id))
+                continue
+
+            if remaining_lead_quota <= 0:
+                rejected_quota += 1
                 continue
 
             if dd.decision_maker_name:
@@ -467,6 +499,8 @@ async def bulk_import_leads(
                 verification_status="discovered",
             )
             db.add(ce)
+            seen_emails.add(lead_email)
+            remaining_lead_quota -= 1
             imported += 1
             lead_ids.append(str(lead.id))
         except Exception as exc:
@@ -495,6 +529,7 @@ async def bulk_import_leads(
         "skipped_duplicate": skipped_duplicate,
         "skipped_no_email": skipped_no_email,
         "skipped_rejected": skipped_rejected,
+        "rejected_quota": rejected_quota,
         "failed": failed,
         "lead_ids": lead_ids,
     }
@@ -519,6 +554,7 @@ async def cancel_lead_discovery(
 
     job.status = "cancelled"
     job.completed_at = datetime.utcnow()
+    settle_discovery_quota(db, job.id, job.leads_created or 0, failed=False)
     db.commit()
     db.refresh(job)
 

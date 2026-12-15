@@ -4,9 +4,10 @@ from uuid import UUID
 from datetime import datetime, timedelta
 import asyncio
 import re
+from sqlalchemy import and_, or_
 from app.celery_app import celery_app
 from app.database import SessionLocal
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_lead import CampaignLead, CampaignLeadStatus
 from app.models.sequence_step import SequenceStep
 from app.models.lead import Lead
@@ -39,69 +40,109 @@ def check_pending_campaigns():
     try:
         now = datetime.utcnow()
 
-        # Pull ready candidates first, then reserve each row atomically before dispatching.
+        # A processing row is reclaimed only after the worker's hard time limit
+        # plus a recovery buffer; its due timestamp remains untouched.
         pending_leads = db.query(CampaignLead).filter(
-            CampaignLead.status.in_([
-                CampaignLeadStatus.PENDING.value,
-                CampaignLeadStatus.IN_PROGRESS.value,
-            ]),
+            or_(
+                CampaignLead.status.in_([
+                    CampaignLeadStatus.PENDING.value,
+                    CampaignLeadStatus.IN_PROGRESS.value,
+                    CampaignLeadStatus.QUEUED.value,
+                ]),
+                and_(
+                    CampaignLead.status == CampaignLeadStatus.PROCESSING.value,
+                    CampaignLead.updated_at <= now - timedelta(minutes=31),
+                ),
+            ),
+            CampaignLead.replied_at.is_(None),
+            CampaignLead.next_run_at.isnot(None),
             CampaignLead.next_run_at <= now,
         ).all()
 
         print(f"Found {len(pending_leads)} campaign leads ready to process")
 
-        reservation_until = now + timedelta(minutes=15)
-
         for campaign_lead in pending_leads:
             # Check if campaign is still active
             campaign = db.query(Campaign).filter(
                 Campaign.id == campaign_lead.campaign_id,
-                Campaign.status == 'active',
+                Campaign.status == CampaignStatus.ACTIVE,
             ).first()
 
             if not campaign:
                 print(f"Campaign {campaign_lead.campaign_id} not active, skipping")
                 continue
 
-            # Determine which step to run
-            if campaign_lead.status == CampaignLeadStatus.PENDING.value:
+            previous_status = campaign_lead.status
+            previous_current_step = campaign_lead.current_step_index
+
+            if previous_status in (
+                CampaignLeadStatus.QUEUED.value,
+                CampaignLeadStatus.PROCESSING.value,
+            ):
+                # Re-dispatch due reservations to recover broker/worker loss.
+                step_index = campaign_lead.current_step_index or campaign_lead.last_step_index + 1
+            elif previous_status == CampaignLeadStatus.PENDING.value:
                 step_index = 1  # Start from first step
             else:
                 step_index = campaign_lead.last_step_index + 1
 
-            # Reserve this lead row with an optimistic update to avoid duplicate dispatch.
-            reserved_rows = db.query(CampaignLead).filter(
-                CampaignLead.id == campaign_lead.id,
-                CampaignLead.status == campaign_lead.status,
-                CampaignLead.next_run_at == campaign_lead.next_run_at,
-            ).update(
-                {
-                    CampaignLead.status: CampaignLeadStatus.QUEUED.value,
-                    CampaignLead.next_run_at: reservation_until,
-                },
-                synchronize_session=False,
-            )
-
-            if reserved_rows != 1:
+            if step_index <= campaign_lead.last_step_index:
                 continue
 
-            db.commit()
-
-            try:
-                print(f"Triggering step {step_index} for campaign_lead {campaign_lead.id}")
-                run_sequence_step.delay(str(campaign_lead.id), step_index)
-            except Exception:
-                # Release reservation on dispatch failure so beat can retry.
-                db.query(CampaignLead).filter(
+            if previous_status != CampaignLeadStatus.QUEUED.value:
+                reserve_query = db.query(CampaignLead).filter(
                     CampaignLead.id == campaign_lead.id,
-                ).update(
+                    CampaignLead.status == previous_status,
+                    CampaignLead.next_run_at == campaign_lead.next_run_at,
+                    CampaignLead.replied_at.is_(None),
+                )
+                if previous_status == CampaignLeadStatus.PROCESSING.value:
+                    reserve_query = reserve_query.filter(
+                        CampaignLead.updated_at <= now - timedelta(minutes=31)
+                    )
+
+                reserved_rows = reserve_query.update(
                     {
-                        CampaignLead.status: CampaignLeadStatus.PENDING.value,
-                        CampaignLead.next_run_at: datetime.utcnow() + timedelta(minutes=1),
+                        CampaignLead.status: CampaignLeadStatus.QUEUED.value,
+                        CampaignLead.current_step_index: step_index,
+                        CampaignLead.updated_at: now,
                     },
                     synchronize_session=False,
                 )
+
+                if reserved_rows != 1:
+                    db.rollback()
+                    continue
+
                 db.commit()
+
+            try:
+                print(f"Triggering step {step_index} for campaign_lead {campaign_lead.id}")
+                run_sequence_step.apply_async(
+                    args=[str(campaign_lead.id), step_index],
+                    task_id=f"campaign-lead-{campaign_lead.id}-step-{step_index}",
+                )
+            except Exception:
+                # Keep the due time unchanged so Beat can recover the dispatch.
+                if previous_status != CampaignLeadStatus.QUEUED.value:
+                    release_status = (
+                        CampaignLeadStatus.QUEUED.value
+                        if previous_status == CampaignLeadStatus.PROCESSING.value
+                        else previous_status
+                    )
+                    db.query(CampaignLead).filter(
+                        CampaignLead.id == campaign_lead.id,
+                        CampaignLead.status == CampaignLeadStatus.QUEUED.value,
+                        CampaignLead.current_step_index == step_index,
+                    ).update(
+                        {
+                            CampaignLead.status: release_status,
+                            CampaignLead.current_step_index: previous_current_step,
+                            CampaignLead.updated_at: now,
+                        },
+                        synchronize_session=False,
+                    )
+                    db.commit()
                 raise
         
     except Exception as e:
@@ -173,16 +214,41 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
             print(f"CampaignLead {campaign_lead_id} not found")
             return
         
-        # Week 3: Check if campaign lead is stopped or replied
-        if campaign_lead.status == CampaignLeadStatus.STOPPED.value:
-            print(f"CampaignLead {campaign_lead_id} is stopped: {campaign_lead.stop_reason}")
+        if campaign_lead.status in (
+            CampaignLeadStatus.STOPPED.value,
+            CampaignLeadStatus.COMPLETED.value,
+        ):
             return
         
         if campaign_lead.replied_at is not None:
             print(f"CampaignLead {campaign_lead_id} has replied, stopping sequence")
             campaign_lead.status = CampaignLeadStatus.STOPPED.value
-            campaign_lead.stop_reason = 'reply_received'
+            if campaign_lead.stop_reason is None:
+                campaign_lead.stop_reason = 'reply_received'
             db.commit()
+            return
+
+        now = datetime.utcnow()
+        if campaign_lead.next_run_at is None or campaign_lead.next_run_at > now:
+            logger.info("Campaign lead %s is not due for step %s", campaign_lead_id, step_index)
+            return
+
+        if campaign_lead.status == CampaignLeadStatus.PENDING.value:
+            eligible_step = 1
+        elif campaign_lead.status == CampaignLeadStatus.QUEUED.value:
+            eligible_step = campaign_lead.current_step_index
+        elif campaign_lead.status == CampaignLeadStatus.IN_PROGRESS.value:
+            eligible_step = campaign_lead.last_step_index + 1
+        else:
+            return
+
+        if step_index != eligible_step or step_index <= campaign_lead.last_step_index:
+            logger.info(
+                "Ignoring stale step %s for campaign lead %s (eligible step %s)",
+                step_index,
+                campaign_lead_id,
+                eligible_step,
+            )
             return
         
         # Load campaign
@@ -190,8 +256,8 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
             Campaign.id == campaign_lead.campaign_id
         ).first()
         
-        if not campaign:
-            print(f"Campaign {campaign_lead.campaign_id} not found")
+        if not campaign or campaign.status != CampaignStatus.ACTIVE:
+            logger.info("Campaign %s is missing or inactive; skipping step", campaign_lead.campaign_id)
             return
         
         # Load sequence step
@@ -201,9 +267,23 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
         ).first()
         
         if not step:
-            # No more steps - mark as completed
-            campaign_lead.status = CampaignLeadStatus.COMPLETED.value
-            db.commit()
+            locked_lead = db.query(CampaignLead).filter(
+                CampaignLead.id == campaign_lead.id
+            ).with_for_update().populate_existing().first()
+            if (
+                locked_lead
+                and locked_lead.replied_at is None
+                and locked_lead.status not in (
+                    CampaignLeadStatus.STOPPED.value,
+                    CampaignLeadStatus.COMPLETED.value,
+                )
+                and locked_lead.next_run_at is not None
+                and locked_lead.next_run_at <= datetime.utcnow()
+                and step_index == locked_lead.last_step_index + 1
+            ):
+                locked_lead.status = CampaignLeadStatus.COMPLETED.value
+                locked_lead.next_run_at = None
+                db.commit()
             print(f"Campaign completed for lead {campaign_lead.lead_id}")
             return
         
@@ -241,7 +321,8 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
         if lead.do_not_contact or lead.is_do_not_contact:
             print(f"Lead {lead.id} is marked do_not_contact, stopping campaign")
             campaign_lead.status = CampaignLeadStatus.STOPPED.value
-            campaign_lead.stop_reason = 'do_not_contact'
+            if campaign_lead.stop_reason is None:
+                campaign_lead.stop_reason = 'do_not_contact'
             db.commit()
 
             # Audit log the blocked send attempt
@@ -251,6 +332,15 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
                 campaign_id=campaign.id,
                 blocked=True
             )
+            return
+
+        if lead.unsubscribed_at is not None:
+            campaign_lead.status = CampaignLeadStatus.STOPPED.value
+            if campaign_lead.stop_reason is None:
+                campaign_lead.stop_reason = 'unsubscribed'
+            campaign_lead.next_run_at = None
+            campaign_lead.updated_at = datetime.utcnow()
+            db.commit()
             return
 
         # Enforce daily warmup send cap and pause when limit reached
@@ -306,7 +396,15 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
             if step.use_ai_generation and self.request.retries < 3:
                 try:
                     logger.info(f"Generating AI email for lead {lead.id} using tone={step.ai_tone}, goal={step.ai_goal}")
-                    
+                    from app.services.quota import (
+                        QuotaExceededError,
+                        commit_ai_generation_quota,
+                        release_ai_generation_quota,
+                        reserve_ai_generation_quota,
+                    )
+
+                    reserve_ai_generation_quota(db, campaign.user_id, count=1)
+                    ai_committed = False
                     # Research lead first so AI prompt has fresh personalization context.
                     loop = asyncio.new_event_loop()
                     asyncio.set_event_loop(loop)
@@ -329,6 +427,12 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
                             goal=step.ai_goal or 'schedule a meeting',
                             product_description=step.product_description or ''
                         ))
+                        commit_ai_generation_quota(db, campaign.user_id, count=1)
+                        ai_committed = True
+                    except Exception:
+                        if not ai_committed:
+                            release_ai_generation_quota(db, campaign.user_id, count=1)
+                        raise
                     finally:
                         loop.close()
                     
@@ -344,25 +448,24 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
             # Step 2+: Use static follow-up template (no AI generation)
             body = render_template_with_sender(step.body_template or "", lead, sender_name)
             
-            # Get root log for threading
-            root_log = (
+            previous_log = (
                 db.query(SendingLog)
                 .filter(
                     SendingLog.campaign_id == campaign.id,
                     SendingLog.lead_id == lead.id,
-                    SendingLog.step_index == 1,
+                    SendingLog.step_index == step_index - 1,
                     SendingLog.status == SendStatus.SENT,
                 )
-                .order_by(SendingLog.sent_at.asc())
+                .order_by(SendingLog.sent_at.desc())
                 .first()
             )
             
-            if not root_log:
+            if not previous_log:
                 logger.info("Previous step email hasn't finished sending. Deferring follow-up for 60 seconds.")
                 raise self.retry(countdown=60)
                 
-            if root_log.subject:
-                subject = root_log.subject if str(root_log.subject).lower().startswith("re:") else f"Re: {root_log.subject}"
+            if previous_log.subject:
+                subject = previous_log.subject if str(previous_log.subject).lower().startswith("re:") else f"Re: {previous_log.subject}"
 
         analysis = analyze_email(
             email_body=body,
@@ -423,9 +526,14 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
                 .first()
             )
 
-            if root_log and root_log.message_id:
-                in_reply_to = root_log.message_id
-                references = root_log.message_id
+            root_message_id = (
+                (root_log.provider_message_id or root_log.message_id)
+                if root_log
+                else None
+            )
+            if root_message_id:
+                in_reply_to = root_message_id
+                references = root_message_id
                 logger.info(
                     "Threading follow-up (step %d) for lead %s onto root message_id=%s",
                     step_index, lead.id, in_reply_to,
@@ -441,7 +549,63 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
             # so that different campaigns with the same subject don't merge in Gmail.
             references = f"<campaign-{campaign.id}-lead-{lead.id}@prosario.ai>"
 
-        # Send email
+        # Claim the step with a compare-and-set update. Keeping this transaction
+        # open through broker enqueue makes competing Beat/ETA tasks lose the
+        # processing-state predicate after the winner commits.
+        claim_time = datetime.utcnow()
+        claimed_rows = db.query(CampaignLead).filter(
+            CampaignLead.id == campaign_lead.id,
+            CampaignLead.last_step_index == step_index - 1,
+            CampaignLead.next_run_at.isnot(None),
+            CampaignLead.next_run_at <= claim_time,
+            CampaignLead.replied_at.is_(None),
+            or_(
+                CampaignLead.status.in_([
+                    CampaignLeadStatus.PENDING.value,
+                    CampaignLeadStatus.IN_PROGRESS.value,
+                ]),
+                and_(
+                    CampaignLead.status == CampaignLeadStatus.QUEUED.value,
+                    CampaignLead.current_step_index == step_index,
+                ),
+            ),
+        ).update(
+            {
+                CampaignLead.status: CampaignLeadStatus.PROCESSING.value,
+                CampaignLead.current_step_index: step_index,
+                CampaignLead.updated_at: claim_time,
+            },
+            synchronize_session=False,
+        )
+        if claimed_rows != 1:
+            db.rollback()
+            return
+
+        locked_lead = db.query(CampaignLead).filter(
+            CampaignLead.id == campaign_lead.id
+        ).with_for_update().populate_existing().first()
+        current_campaign = db.query(Campaign).filter(
+            Campaign.id == campaign.id
+        ).populate_existing().first()
+        now = datetime.utcnow()
+        if (
+            not locked_lead
+            or not current_campaign
+            or current_campaign.status != CampaignStatus.ACTIVE
+            or locked_lead.replied_at is not None
+            or locked_lead.status in (
+                CampaignLeadStatus.STOPPED.value,
+                CampaignLeadStatus.COMPLETED.value,
+            )
+            or locked_lead.next_run_at is None
+            or locked_lead.next_run_at > now
+            or step_index != locked_lead.last_step_index + 1
+        ):
+            db.rollback()
+            return
+
+        # Keep the lead in PROCESSING until the email worker records provider
+        # acceptance. The due timestamp remains available for crash recovery.
         send_email_task.delay(
             user_id=str(campaign.user_id),
             to_email=lead.email,
@@ -450,37 +614,11 @@ def run_sequence_step(self, campaign_lead_id: str, step_index: int):
             lead_id=str(lead.id),
             campaign_id=str(campaign.id),
             step_index=step_index,
+            campaign_lead_id=str(campaign_lead.id),
             in_reply_to=in_reply_to,
             references=references,
         )
-        
-        # Update campaign lead
-        campaign_lead.status = CampaignLeadStatus.IN_PROGRESS.value
-        campaign_lead.last_step_index = step_index
-        campaign_lead.last_sent_at = datetime.utcnow()
         db.commit()
-        
-        # Schedule next step if exists
-        next_step = db.query(SequenceStep).filter(
-            SequenceStep.campaign_id == campaign.id,
-            SequenceStep.step_index == step_index + 1
-        ).first()
-        
-        if next_step:
-            # Calculate ETA based on delay_days
-            eta = datetime.utcnow() + timedelta(days=next_step.delay_days)
-            
-            # Schedule next step
-            run_sequence_step.apply_async(
-                args=[campaign_lead_id, step_index + 1],
-                eta=eta
-            )
-            print(f"Scheduled step {step_index + 1} for {eta}")
-        else:
-            # No more steps - mark as completed
-            campaign_lead.status = CampaignLeadStatus.COMPLETED.value
-            db.commit()
-            print(f"Campaign completed for lead {campaign_lead.lead_id}")
             
     except Exception as e:
         print(f"Error in run_sequence_step: {str(e)}")

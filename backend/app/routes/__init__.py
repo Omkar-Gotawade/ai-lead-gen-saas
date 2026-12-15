@@ -9,6 +9,9 @@ from .sequence_steps import router as sequence_steps_router
 from .lead_discovery import router as lead_discovery_router
 from .ai_config import router as ai_config_router
 from .spam_check import router as spam_check_router
+from .early_access import router as early_access_router
+from .admin import router as admin_router
+from .usage import router as usage_router
 
 __all__ = [
     "auth_router",
@@ -21,4 +24,7 @@ __all__ = [
     "lead_discovery_router",
     "ai_config_router",
     "spam_check_router",
+    "early_access_router",
+    "admin_router",
+    "usage_router",
 ]

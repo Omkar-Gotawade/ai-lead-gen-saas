@@ -36,6 +36,7 @@ class EmailProviderSettings(Base):
     
     # SendGrid configuration (encrypted)
     sendgrid_api_key_encrypted = Column(String, nullable=True)  # Encrypted
+    sendgrid_webhook_public_key = Column(String, nullable=True)
     
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True)

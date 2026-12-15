@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { getCampaigns, enqueueLeadsToCampaign } from '../api/campaigns';
+import { useToast } from '../context/ToastContext';
 
 function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
+  const toast = useToast();
   const [campaigns, setCampaigns] = useState([]);
   const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -18,7 +20,7 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
     try {
       const data = await getCampaigns();
       // Filter to only show active or draft campaigns
-      const availableCampaigns = data.filter(c => c.status === 'active' || c.status === 'draft');
+      const availableCampaigns = data.filter(c => ['active', 'draft'].includes((c.status || '').toLowerCase()));
       setCampaigns(availableCampaigns);
     } catch (err) {
       console.error('Error fetching campaigns:', err);
@@ -30,12 +32,12 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
     e.preventDefault();
 
     if (!selectedCampaignId) {
-      alert('Please select a campaign');
+      toast.warning('Please select a campaign');
       return;
     }
 
     if (selectedLeadIds.length === 0) {
-      alert('No leads selected');
+      toast.warning('No leads selected');
       return;
     }
 
@@ -45,7 +47,7 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
       
       const result = await enqueueLeadsToCampaign(selectedCampaignId, selectedLeadIds);
       
-      alert(`Successfully added ${result.enqueued_count} lead(s) to campaign. ${result.skipped_count > 0 ? `${result.skipped_count} already enrolled.` : ''}`);
+      toast.success(`Successfully added ${result.enqueued_count} lead(s) to campaign.${result.skipped_count > 0 ? ` ${result.skipped_count} already enrolled.` : ''}`);
       
       setSelectedCampaignId('');
       onSuccess();
@@ -61,11 +63,17 @@ function AddToCampaignModal({ isOpen, onClose, selectedLeadIds, onSuccess }) {
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[1000] p-4">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[1000] p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-to-campaign-title"
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+    >
       <div className="bg-surface-0 rounded-lg shadow-xl max-w-md w-full border border-border-subtle">
         <div className="px-6 py-4 border-b border-border-subtle">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-ink-900">
+            <h2 id="add-to-campaign-title" className="text-xl font-semibold text-ink-900">
               Add to Campaign
             </h2>
             <button

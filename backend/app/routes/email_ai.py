@@ -10,6 +10,13 @@ from app.models.lead import Lead
 from app.schemas.email import EmailGenerateRequest, EmailGenerateResponse
 from app.services.auth import get_current_user
 from app.services.ai_email_service import generate_email
+from app.services.quota import (
+    QuotaExceededError,
+    commit_ai_generation_quota,
+    raise_quota_http_error,
+    release_ai_generation_quota,
+    reserve_ai_generation_quota,
+)
 from app.services.lead_research_service import (
     research_lead_with_status,
     RESEARCH_STATUS_NONE,
@@ -81,14 +88,20 @@ async def generate_email_endpoint(
     """
     enforce_rate_limit("email_generation", str(current_user.id))
 
-    # Fetch the lead — org_id is nullable so we cannot reliably filter by it;
-    # leads are scoped to the authenticated user via their session token.
+    # Fetch the lead scoped to the authenticated user's organization.
     lead = db.query(Lead).filter(
-        Lead.id == request.lead_id
+        Lead.id == request.lead_id,
+        Lead.org_id == current_user.id,
     ).first()
 
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
+
+    try:
+        reserve_ai_generation_quota(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+    ai_settled = False
 
     # Only fetch fresh research when the lead has NO stored notes.
     # If notes already exist, skip the Gemini call (saves 30–60 s per generation).
@@ -170,6 +183,8 @@ async def generate_email_endpoint(
             goal=request.goal or "schedule a meeting",
             product_description=product_description,
         )
+        commit_ai_generation_quota(db, current_user.id, count=1)
+        ai_settled = True
         if note_email_generated:
             try:
                 note_email_generated(db, current_user.id)
@@ -190,6 +205,9 @@ async def generate_email_endpoint(
         )
         
     except ValueError as e:
+        if not ai_settled:
+            release_ai_generation_quota(db, current_user.id, count=1)
+            ai_settled = True
         if _is_quota_error(str(e)):
             sender_name = current_user.full_name or current_user.email.split('@')[0]
             subject, body = _build_quota_fallback_email(
@@ -206,6 +224,8 @@ async def generate_email_endpoint(
             )
         raise HTTPException(status_code=500, detail=str(e))
     except Exception as e:
+        if not ai_settled:
+            release_ai_generation_quota(db, current_user.id, count=1)
         raise HTTPException(
             status_code=500,
             detail=f"Failed to generate email: {str(e)}"

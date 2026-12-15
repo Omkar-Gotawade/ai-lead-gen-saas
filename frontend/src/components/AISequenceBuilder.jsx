@@ -66,9 +66,15 @@ function AISequenceBuilder({ isOpen, onClose, onSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4 sm:p-6 animate-in fade-in duration-200">
-      <div 
-        className="bg-canvas border border-brand-500/30 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-4 duration-300"
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="AI Sequence Builder"
+      onKeyDown={(e) => { if (e.key === 'Escape' && onClose) onClose(); }}
+    >
+      <div
+        className="bg-canvas border border-brand-500/30 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         style={{ boxShadow: '0 0 40px rgba(245, 158, 11, 0.1)' }}
       >
         {/* Header */}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Check, X, Sparkles, Zap, ChevronDown, ShieldCheck, ArrowRight, HelpCircle } from 'lucide-react'
 import Button from '../components/ui/Button'
+import { useToast } from '../context/ToastContext'
 
 // FBIL reference rate published by RBI on 4 December 2026.
 const rupeesPerDollar = 93.0431
@@ -15,8 +16,18 @@ function formatRupees(dollars) {
 }
 
 export default function Pricing() {
+  const toast = useToast()
   const [isAnnual, setIsAnnual] = useState(true)
   const [openFaq, setOpenFaq] = useState(null)
+
+  const handlePlanSelect = (plan) => {
+    if (plan.current) return
+    if (plan.name === 'Scale') {
+      toast.info('For Scale plan inquiries, contact your Prosario onboarding lead or check Workspace Settings.')
+      return
+    }
+    toast.info(`Self-serve billing for ${plan.name} opens after alpha. Early-access accounts automatically keep ALPHA30.`)
+  }
 
   const plans = [
     {
@@ -92,20 +103,20 @@ export default function Pricing() {
   ]
 
   return (
-    <div className="p-6 md:p-10 space-y-12 max-w-6xl mx-auto animate-in fade-in duration-300">
-      
+    <div className="p-6 md:p-10 space-y-12 max-w-6xl mx-auto">
+
       {/* Header */}
       <div className="text-center max-w-3xl mx-auto space-y-4">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-50 border border-brand-200 text-xs font-bold text-brand-700">
           <Sparkles className="w-3.5 h-3.5" />
           <span>Predictable, Transparent Pricing</span>
         </div>
-        
+
         <h1 className="text-4xl md:text-5xl font-display font-extrabold text-ink-900 tracking-tight">
-          Invest in deliverability. <br/>
+          Invest in deliverability. <br />
           <span className="text-brand-500">Scale your revenue.</span>
         </h1>
-        
+
         <p className="text-base text-ink-500 font-normal">
           Every plan includes our automated warmup engine, DNS Sentinel monitoring, and real-time email verification.
         </p>
@@ -123,9 +134,8 @@ export default function Pricing() {
             aria-pressed={isAnnual}
           >
             <div
-              className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                isAnnual ? 'translate-x-6' : 'translate-x-0'
-              }`}
+              className={`w-4 h-4 rounded-full bg-white transition-transform ${isAnnual ? 'translate-x-6' : 'translate-x-0'
+                }`}
             />
           </button>
           <div className="flex items-center gap-1.5">
@@ -145,11 +155,10 @@ export default function Pricing() {
         {plans.map((plan, idx) => (
           <div
             key={idx}
-            className={`glass-card rounded-3xl p-8 flex flex-col justify-between relative transition-all duration-300 ${
-              plan.popular 
-                ? 'border-brand-500/40 shadow-2xl lg:-translate-y-2 ring-2 ring-brand-500/20' 
+            className={`glass-card rounded-3xl p-8 flex flex-col justify-between relative transition-all duration-300 ${plan.popular
+                ? 'border-brand-500/40 shadow-2xl lg:-translate-y-2 ring-2 ring-brand-500/20'
                 : 'border-border-subtle'
-            }`}
+              }`}
           >
             {/* Popular Glow / Badge */}
             {plan.badge && (
@@ -201,13 +210,15 @@ export default function Pricing() {
 
             <div>
               <button
-                className={`w-full py-3.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                  plan.popular
+                type="button"
+                disabled={plan.current}
+                onClick={() => handlePlanSelect(plan)}
+                className={`w-full py-3.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${plan.popular
                     ? 'btn-primary-glow bg-brand-500 hover:bg-brand-600 text-white active:scale-[0.98]'
                     : plan.current
-                    ? 'bg-surface-2 text-ink-700 hover:bg-surface-3 cursor-default'
-                    : 'border border-border-muted hover:bg-surface-2 text-ink-900'
-                }`}
+                      ? 'bg-surface-2 text-ink-700 opacity-75 cursor-default'
+                      : 'border border-border-muted hover:bg-surface-2 text-ink-900'
+                  }`}
               >
                 <span>{plan.cta}</span>
                 {!plan.current && <ArrowRight className="w-3.5 h-3.5" />}
@@ -243,19 +254,22 @@ export default function Pricing() {
         {faqs.map((faq, i) => (
           <div
             key={i}
-            className="glass-card rounded-2xl p-5 cursor-pointer border border-border-subtle select-none"
-            onClick={() => setOpenFaq(openFaq === i ? null : i)}
+            className="glass-card rounded-2xl border border-border-subtle"
           >
-            <div className="flex items-center justify-between text-sm font-bold text-ink-900">
+            <button
+              type="button"
+              aria-expanded={openFaq === i}
+              className="w-full p-5 text-left flex items-center justify-between text-sm font-bold text-ink-900"
+              onClick={() => setOpenFaq(openFaq === i ? null : i)}
+            >
               <span>{faq.q}</span>
               <ChevronDown
-                className={`w-4 h-4 text-ink-400 transition-transform ${
-                  openFaq === i ? 'rotate-180 text-brand-600' : ''
-                }`}
+                className={`w-4 h-4 text-ink-400 transition-transform ${openFaq === i ? 'rotate-180 text-brand-600' : ''
+                  }`}
               />
-            </div>
+            </button>
             {openFaq === i && (
-              <p className="text-xs text-ink-500 mt-3 pt-3 border-t border-border-subtle leading-relaxed font-normal">
+              <p className="px-5 pb-5 text-xs text-ink-500 pt-3 border-t border-border-subtle leading-relaxed font-normal">
                 {faq.a}
               </p>
             )}

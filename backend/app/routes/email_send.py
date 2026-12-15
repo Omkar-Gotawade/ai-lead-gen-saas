@@ -1,14 +1,17 @@
 """Email sending routes."""
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
 from app.models.user import User
+from app.models.email_provider import ProviderType
 from app.models.lead import Lead
-from app.models.sending_log import SendingLog
+from app.models.sending_log import SendingLog, SendStatus
 from app.schemas.email import EmailSendRequest, EmailSendResponse, EmailTestRequest
 from app.services.auth import get_current_user
+from app.services.quota import QuotaExceededError, raise_quota_http_error, reserve_email_send_capacity
 from app.services.rate_limiter import enforce_rate_limit
 from app.workers.email_worker import send_email_task
 
@@ -42,15 +45,41 @@ async def send_email_endpoint(
     
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
-    
-    # Enqueue email send task
-    send_email_task.delay(
-        user_id=str(current_user.id),
+
+    try:
+        reserve_email_send_capacity(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
+    log = SendingLog(
+        user_id=current_user.id,
+        lead_id=lead.id,
+        provider_type=ProviderType.SMTP,
         to_email=lead.email,
         subject=request.subject,
         body=request.body,
-        lead_id=str(lead.id)
+        status=SendStatus.CLAIMED,
     )
+    db.add(log)
+    db.commit()
+    db.refresh(log)
+
+    # Enqueue email send task
+    try:
+        send_email_task.delay(
+            user_id=str(current_user.id),
+            to_email=lead.email,
+            subject=request.subject,
+            body=request.body,
+            lead_id=str(lead.id),
+            sending_log_id=str(log.id),
+        )
+    except Exception as exc:
+        log.status = SendStatus.FAILED
+        log.failed_at = datetime.utcnow()
+        log.error_message = f"Task dispatch failed: {str(exc)[:200]}"
+        db.commit()
+        raise HTTPException(status_code=503, detail="Failed to queue email send task") from exc
     
     return EmailSendResponse(
         queued=True,
@@ -77,14 +106,40 @@ async def send_test_email_endpoint(
     """
     enforce_rate_limit("campaign_send", str(current_user.id))
 
-    # Enqueue test email
-    send_email_task.delay(
-        user_id=str(current_user.id),
+    try:
+        reserve_email_send_capacity(db, current_user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
+    log = SendingLog(
+        user_id=current_user.id,
+        lead_id=None,
+        provider_type=ProviderType.SMTP,
         to_email=request.to_email,
         subject=request.subject,
         body=request.body,
-        lead_id=None
+        status=SendStatus.CLAIMED,
     )
+    db.add(log)
+    db.commit()
+    db.refresh(log)
+
+    # Enqueue test email
+    try:
+        send_email_task.delay(
+            user_id=str(current_user.id),
+            to_email=request.to_email,
+            subject=request.subject,
+            body=request.body,
+            lead_id=None,
+            sending_log_id=str(log.id),
+        )
+    except Exception as exc:
+        log.status = SendStatus.FAILED
+        log.failed_at = datetime.utcnow()
+        log.error_message = f"Task dispatch failed: {str(exc)[:200]}"
+        db.commit()
+        raise HTTPException(status_code=503, detail="Failed to queue test email task") from exc
     
     return {"queued": True, "message": "Test email queued for sending"}
 

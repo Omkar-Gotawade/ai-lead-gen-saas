@@ -14,8 +14,10 @@ import {
   X
 } from 'lucide-react';
 import { useCampaigns } from '../hooks/useCampaigns';
+import { activateCampaign } from '../api/campaigns';
 import { useToast } from '../context/ToastContext';
 import { Button, Input, Badge, EmptyState, ConfirmDialog } from '../components/ui';
+import CampaignPreflightPanel from '../components/CampaignPreflightPanel';
 
 function Campaigns() {
   const navigate = useNavigate();
@@ -29,6 +31,7 @@ function Campaigns() {
     createNewCampaign,
     removeCampaign,
     toggleCampaignStatus,
+    fetchCampaigns,
   } = useCampaigns();
 
   const [newCampaign, setNewCampaign] = useState({ name: '', description: '' });
@@ -36,6 +39,11 @@ function Campaigns() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingActivate, setPendingActivate] = useState(null);
+  const [activatePreflight, setActivatePreflight] = useState(null);
+  const [ackWarnings, setAckWarnings] = useState(false);
+  const [confirmActivate, setConfirmActivate] = useState(false);
+  const [isActivating, setIsActivating] = useState(false);
 
   const handleCreateCampaign = async (e) => {
     e.preventDefault();
@@ -63,12 +71,35 @@ function Campaigns() {
   };
 
   const handleToggleStatus = async (campaign) => {
-    const nextStatus = campaign.status === 'active' ? 'paused' : 'active';
+    if (campaign.status !== 'active') {
+      setActivatePreflight(null);
+      setAckWarnings(false);
+      setConfirmActivate(false);
+      setPendingActivate(campaign);
+      return;
+    }
     try {
       await toggleCampaignStatus(campaign);
-      toast.success(`Campaign ${nextStatus === 'active' ? 'resumed' : 'paused'}`);
+      toast.success('Campaign paused');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to update campaign status');
+      toast.error(err.response?.data?.detail || 'Failed to pause campaign');
+    }
+  };
+
+  const handleConfirmActivate = async () => {
+    if (!pendingActivate) return;
+    setIsActivating(true);
+    try {
+      await activateCampaign(pendingActivate.id, { acknowledge_warnings: ackWarnings });
+      toast.success('Campaign activated');
+      setPendingActivate(null);
+      await fetchCampaigns?.();
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      if (detail?.preflight) setActivatePreflight(detail.preflight);
+      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Activation blocked by preflight checks'));
+    } finally {
+      setIsActivating(false);
     }
   };
 
@@ -87,7 +118,7 @@ function Campaigns() {
   };
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -251,19 +282,25 @@ function Campaigns() {
 
       {/* ── Create Campaign Modal (Portaled directly to document.body for instant popup without scrolling) ── */}
       {showCreateModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-campaign-modal-title"
+          onKeyDown={(e) => { if (e.key === 'Escape') setShowCreateModal(false); }}
+        >
           <div
             className="fixed inset-0 bg-black/65 backdrop-blur-md transition-opacity"
             onClick={() => setShowCreateModal(false)}
           />
-          <div className="relative w-full max-w-lg overflow-hidden rounded-3xl glass-card bg-surface-0 border border-border-subtle shadow-2xl z-10 animate-in zoom-in-95 duration-150">
+          <div className="relative w-full max-w-lg overflow-hidden rounded-3xl glass-card bg-surface-0 border border-border-subtle shadow-2xl z-10">
             <div className="flex justify-between items-center px-6 py-5 border-b border-border-subtle">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-brand-500/10 text-brand-600 flex items-center justify-center">
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-display font-bold text-ink-900">
+                  <h2 id="create-campaign-modal-title" className="text-base font-display font-bold text-ink-900">
                     Create New Campaign
                   </h2>
                   <p className="text-xs text-ink-400">Launch a multi-touch outreach sequence</p>
@@ -314,16 +351,92 @@ function Campaigns() {
         document.body
       )}
 
+      {/* Preflight & Confirm Activation Modal */}
+      {pendingActivate && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Campaign Preflight before activation"
+          onKeyDown={(e) => { if (e.key === 'Escape') setPendingActivate(null); }}
+        >
+          <div
+            className="fixed inset-0 bg-black/65 backdrop-blur-md"
+            onClick={() => setPendingActivate(null)}
+          />
+          <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl glass-card bg-surface-0 border border-border-subtle shadow-2xl z-10 p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+              <h2 className="text-base font-display font-bold text-ink-900">
+                Activate &ldquo;{pendingActivate.name}&rdquo;
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPendingActivate(null)}
+                className="text-ink-400 hover:text-ink-700 p-1.5 rounded-xl hover:bg-surface-2"
+                aria-label="Close preflight modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <CampaignPreflightPanel
+              campaignId={pendingActivate.id}
+              initialPreflight={activatePreflight}
+              onPreflightLoaded={setActivatePreflight}
+            />
+
+            <div className="pt-3 border-t border-border-subtle space-y-3">
+              {activatePreflight?.warning_count > 0 && (
+                <label className="flex items-center gap-2 text-xs font-medium text-ink-800">
+                  <input
+                    type="checkbox"
+                    checked={ackWarnings}
+                    onChange={(e) => setAckWarnings(e.target.checked)}
+                  />
+                  I have reviewed the {activatePreflight.warning_count} preflight warning(s).
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-xs font-medium text-ink-800">
+                <input
+                  type="checkbox"
+                  checked={confirmActivate}
+                  onChange={(e) => setConfirmActivate(e.target.checked)}
+                />
+                I explicitly approve activating this campaign.
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={() => setPendingActivate(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleConfirmActivate}
+                  loading={isActivating}
+                  disabled={
+                    !confirmActivate ||
+                    Boolean(activatePreflight && !activatePreflight.ready) ||
+                    Boolean(activatePreflight?.warning_count > 0 && !ackWarnings)
+                  }
+                >
+                  Activate Campaign
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!pendingDelete}
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}
         title="Delete Campaign"
-        description={`Are you sure you want to delete "${pendingDelete?.name}"? All schedule steps and history will be permanently deleted.`}
+        message={`Are you sure you want to delete "${pendingDelete?.name}"? All schedule steps and history will be permanently deleted.`}
         confirmLabel="Delete"
-        variant="destructive"
-        isLoading={isDeleting}
+        variant="danger"
+        loading={isDeleting}
       />
     </div>
   );

@@ -19,6 +19,19 @@ class ParsedEvent:
     in_reply_to: Optional[str]
     timestamp: Optional[datetime]
     raw_data: Dict[str, Any]
+    sendgrid_message_id: Optional[str] = None
+    event_id: Optional[str] = None
+
+
+def sendgrid_custom_args(event_data: Dict[str, Any]) -> Dict[str, Any]:
+    custom_args = event_data.get("custom_args")
+    if isinstance(custom_args, dict):
+        return custom_args
+    return {
+        key: value
+        for key, value in event_data.items()
+        if key.startswith("prosario_")
+    }
 
 
 def parse_sendgrid_event(payload: Dict[str, Any]) -> List[ParsedEvent]:
@@ -74,10 +87,12 @@ def parse_sendgrid_event(payload: Dict[str, Any]) -> List[ParsedEvent]:
                 to_email=event_data.get('to', event_data.get('email')),
                 subject=event_data.get('subject'),
                 body_text=event_data.get('text', event_data.get('html')),
-                message_id=event_data.get('sg_message_id', event_data.get('smtp-id')),
+                message_id=event_data.get('smtp-id', event_data.get('Message-ID')),
                 in_reply_to=event_data.get('in_reply_to'),
                 timestamp=timestamp,
-                raw_data=event_data
+                raw_data=event_data,
+                sendgrid_message_id=event_data.get('sg_message_id'),
+                event_id=event_data.get('sg_event_id'),
             )
             
             events.append(parsed)
@@ -144,7 +159,7 @@ def parse_gmail_event(payload: Dict[str, Any]) -> List[ParsedEvent]:
                 message_id=payload.get('messageId'),
                 in_reply_to=payload.get('inReplyTo'),
                 timestamp=timestamp or datetime.utcnow(),
-                raw_data=payload
+                raw_data=payload,
             )
             
             events.append(parsed)

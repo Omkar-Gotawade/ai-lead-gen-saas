@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import {
   Globe, MapPin, Users, Building2, Linkedin,
   Mail, Phone, Bookmark, ChevronDown, ChevronUp,
@@ -111,7 +112,8 @@ function CopyButton({ text }) {
 }
 
 // ─── Main CompanyCard ────────────────────────────────────────────────────────
-export default function CompanyCard({ company, onSave, saving, onAddToCampaign }) {
+export default function CompanyCard({ company, onSave, saving, onAddToCampaign, onCompose }) {
+  const navigate = useNavigate()
   const [expanded, setExpanded] = useState(false)
 
   const dm        = company.decision_maker
@@ -126,14 +128,12 @@ export default function CompanyCard({ company, onSave, saving, onAddToCampaign }
     : `https://www.google.com/s2/favicons?domain=${company.domain}&sz=64`
 
   const handleCompose = () => {
-    // Navigate to compose with pre-filled data
-    const params = new URLSearchParams({
-      company: company.company_name || company.domain,
-      email:   company.best_email || "",
-      name:    dm?.name || "",
-      title:   dm?.title || "",
-    })
-    window.location.href = `/compose?${params.toString()}`
+    if (onCompose) {
+      onCompose(company)
+      return
+    }
+    const q = company.best_email || company.company_name || company.domain || ""
+    navigate(q ? `/leads?search=${encodeURIComponent(q)}` : "/leads")
   }
 
   return (

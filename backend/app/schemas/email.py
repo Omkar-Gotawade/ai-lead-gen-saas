@@ -62,6 +62,7 @@ class EmailProviderConnectRequest(BaseModel):
     
     # SendGrid fields
     sendgrid_api_key: Optional[str] = None
+    sendgrid_webhook_public_key: Optional[str] = None
 
 
 class EmailProviderResponse(BaseModel):

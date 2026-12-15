@@ -15,21 +15,34 @@ const PERKS = [
 ]
 
 export default function Signup() {
-  const [fullName, setFullName]             = useState('')
-  const [email, setEmail]                   = useState('')
-  const [password, setPassword]             = useState('')
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [step, setStep]                     = useState('form') // 'form' | 'verify'
+  const [step, setStep] = useState('form') // 'form' | 'verify'
   const [verificationCode, setVerificationCode] = useState('')
-  const [error, setError]                   = useState('')
-  const [successMsg, setSuccessMsg]         = useState('')
-  const [loading, setLoading]               = useState(false)
-  const [verifyLoading, setVerifyLoading]   = useState(false)
-  const [resending, setResending]           = useState(false)
-  const [countdown, setCountdown]           = useState(0)
+  const [error, setError] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [verifyLoading, setVerifyLoading] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [countdown, setCountdown] = useState(0)
+  const [earlyAccessOnly, setEarlyAccessOnly] = useState(false)
 
-  const { signup, verifyEmail }             = useAuth()
-  const navigate                            = useNavigate()
+  const { signup, verifyEmail } = useAuth()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    authAPI
+      .getRegistrationConfig()
+      .then((res) => {
+        const cfg = res.data || {}
+        if (cfg.early_access_only || cfg.open_registration_enabled === false) {
+          setEarlyAccessOnly(true)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (countdown <= 0) return
@@ -181,7 +194,34 @@ export default function Signup() {
         </div>
 
         <div className="auth-card animate-fade-up">
-          {step === 'form' ? (
+          {earlyAccessOnly ? (
+            <div className="space-y-5 py-2">
+              <div className="auth-card-header">
+                <h1 className="auth-card-title">Early access required</h1>
+                <p className="auth-card-subtitle">
+                  Prosario is currently in controlled alpha. Request access or activate an existing invitation link.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2.5">
+                <Link to="/request-access" className="auth-submit">
+                  <span>Request Early Access</span>
+                  <ArrowRight size={15} />
+                </Link>
+                <Link
+                  to="/accept-invite"
+                  className="w-full py-2.5 px-4 rounded-xl border border-black/15 dark:border-white/15 text-center text-xs font-semibold text-ink-700 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                >
+                  Have an invite token? Activate account
+                </Link>
+              </div>
+              <div className="pt-3 border-t border-black/10 dark:border-white/10 text-center text-xs text-ink-500">
+                Already have an account?{' '}
+                <Link to="/login" className="font-semibold text-indigo-500 hover:text-indigo-400">
+                  Sign in
+                </Link>
+              </div>
+            </div>
+          ) : step === 'form' ? (
             <>
               <div className="auth-card-header">
                 <h1 className="auth-card-title">Create your account</h1>
@@ -256,9 +296,7 @@ export default function Signup() {
               </form>
 
               <p style={{ fontSize: '0.7rem', color: '#64748b', textAlign: 'center', marginTop: '0.75rem', lineHeight: 1.5 }}>
-                By signing up you agree to our{' '}
-                <a href="#" style={{ color: 'var(--brand-600)' }}>Terms</a> and{' '}
-                <a href="#" style={{ color: 'var(--brand-600)' }}>Privacy Policy</a>
+                By signing up you agree to the Prosario Alpha Terms &amp; Privacy Notice.
               </p>
 
               <p className="auth-switch">
@@ -358,8 +396,8 @@ export default function Signup() {
                   {countdown > 0
                     ? `Resend email in ${countdown}s`
                     : resending
-                    ? 'Sending...'
-                    : "Didn't receive email? Resend code"}
+                      ? 'Sending...'
+                      : "Didn't receive email? Resend code"}
                 </button>
               </div>
 

@@ -23,6 +23,7 @@ from .onboarding import (
     UserOnboardingState,
     WebsiteAnalysisRecord,
 )
+from .early_access import EarlyAccessApplication
 
 __all__ = [
     "User",
@@ -52,4 +53,5 @@ __all__ = [
     "UserFeedback",
     "WebsiteAnalysisRecord",
     "GuidedCampaignState",
+    "EarlyAccessApplication",
 ]

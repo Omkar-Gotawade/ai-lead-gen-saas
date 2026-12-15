@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Plus,
@@ -22,11 +22,12 @@ import {
   Copy,
   Check
 } from 'lucide-react';
-import { getCampaign, getCampaignLeads, updateCampaign } from '../api/campaigns';
+import { activateCampaign, getCampaign, getCampaignLeads, updateCampaign } from '../api/campaigns';
 import { getSequenceSteps, createSequenceStep, updateSequenceStep, deleteSequenceStep } from '../api/sequenceSteps';
 import api from '../api';
 
 import { Button, Input, Select, ConfirmDialog, Badge, Alert, EmptyState, LoadingSpinner } from '../components/ui';
+import CampaignPreflightPanel from '../components/CampaignPreflightPanel';
 import { useToast } from '../context/ToastContext';
 
 const AI_TONE_OPTIONS = [
@@ -77,7 +78,35 @@ const getDefaultForStep = (index) => {
 function CampaignEditor() {
   const { campaignId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
+  const [preflight, setPreflight] = useState(null);
+  const [ackWarnings, setAckWarnings] = useState(false);
+  const [confirmActivate, setConfirmActivate] = useState(false);
+  const [activating, setActivating] = useState(false);
+
+  useEffect(() => {
+    if (location.hash === '#campaign-preflight') {
+      requestAnimationFrame(() => {
+        document.getElementById('campaign-preflight')?.scrollIntoView({ behavior: 'smooth' });
+      });
+    }
+  }, [location.hash]);
+
+  const handleActivateCampaign = async () => {
+    setActivating(true);
+    try {
+      await activateCampaign(campaignId, { acknowledge_warnings: ackWarnings });
+      toast.success('Campaign activated!');
+      await fetchCampaignData();
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      if (detail?.preflight) setPreflight(detail.preflight);
+      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Activation blocked by preflight checks'));
+    } finally {
+      setActivating(false);
+    }
+  };
 
   const [campaign, setCampaign] = useState(null);
   const [steps, setSteps] = useState([]);
@@ -190,7 +219,7 @@ function CampaignEditor() {
   const handleConfirmDelete = async () => {
     if (!deleteStepId) return;
     try {
-      await deleteSequenceStep(campaignId, deleteStepId);
+      await deleteSequenceStep(deleteStepId);
       toast.success('Step removed');
       setDeleteStepId(null);
       await fetchCampaignData();
@@ -229,7 +258,7 @@ function CampaignEditor() {
   const variables = ['{{first_name}}', '{{last_name}}', '{{company}}', '{{title}}', '{{email}}', '{{phone}}'];
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Header & Breadcrumbs ── */}
       <div className="space-y-4">
@@ -587,15 +616,58 @@ function CampaignEditor() {
         </div>
       </div>
 
+      {/* Campaign Preflight & Activation Gate */}
+      <section id="campaign-preflight" className="glass-card rounded-3xl p-6 space-y-4">
+        <CampaignPreflightPanel
+          campaignId={campaignId}
+          onPreflightLoaded={setPreflight}
+        />
+
+        {campaign.status !== 'active' && (
+          <div className="pt-4 border-t border-border-subtle space-y-3">
+            {preflight?.warning_count > 0 && (
+              <label className="flex items-center gap-2 text-xs font-medium text-ink-800">
+                <input
+                  type="checkbox"
+                  checked={ackWarnings}
+                  onChange={(e) => setAckWarnings(e.target.checked)}
+                />
+                I have reviewed the {preflight.warning_count} preflight warning(s).
+              </label>
+            )}
+            <label className="flex items-center gap-2 text-xs font-medium text-ink-800">
+              <input
+                type="checkbox"
+                checked={confirmActivate}
+                onChange={(e) => setConfirmActivate(e.target.checked)}
+              />
+              I explicitly approve activating this campaign.
+            </label>
+            <Button
+              type="button"
+              onClick={handleActivateCampaign}
+              loading={activating}
+              disabled={
+                !confirmActivate ||
+                Boolean(preflight && !preflight.ready) ||
+                Boolean(preflight?.warning_count > 0 && !ackWarnings)
+              }
+            >
+              Activate Campaign
+            </Button>
+          </div>
+        )}
+      </section>
+
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!deleteStepId}
-        onClose={() => setDeleteStepId(null)}
+        onCancel={() => setDeleteStepId(null)}
         onConfirm={handleConfirmDelete}
         title="Delete Step"
-        description="Are you sure you want to remove this sequence step? Outbound queues will adjust automatically."
+        message="Are you sure you want to remove this sequence step? Outbound queues will adjust automatically."
         confirmLabel="Delete Step"
-        variant="destructive"
+        variant="danger"
       />
     </div>
   );

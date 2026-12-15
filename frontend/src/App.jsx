@@ -11,7 +11,10 @@ import Layout from './components/Layout'
 /* ─── Lazy-loaded pages for code splitting ──────────────────── */
 const Login            = lazy(() => import('./pages/Login'))
 const Signup           = lazy(() => import('./pages/Signup'))
+const RequestAccess    = lazy(() => import('./pages/RequestAccess'))
+const AcceptInvite     = lazy(() => import('./pages/AcceptInvite'))
 const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'))
+const AdminConsole     = lazy(() => import('./pages/AdminConsole'))
 const LandingPage      = lazy(() => import('./pages/LandingPage'))
 const Dashboard        = lazy(() => import('./pages/Dashboard'))
 const Leads            = lazy(() => import('./pages/Leads'))
@@ -24,6 +27,7 @@ const DiscoverLeadsPage = lazy(() => import('./pages/DiscoverLeadsPage'))
 const Settings         = lazy(() => import('./pages/Settings'))
 const Mailboxes        = lazy(() => import('./pages/Mailboxes'))
 const Pricing          = lazy(() => import('./pages/Pricing'))
+const UsageDashboard   = lazy(() => import('./pages/UsageDashboard'))
 const GettingStarted = lazy(() => import('./pages/GettingStarted'))
 const Welcome = lazy(() => import('./pages/Welcome'))
 const OnboardingWizard = lazy(() => import('./pages/OnboardingWizard'))
@@ -45,6 +49,14 @@ const AuthRoute = ({ children }) => {
   return children
 }
 
+const AdminRoute = ({ children }) => {
+  const { user, loading } = useAuth()
+  if (loading) return <PageFallback />
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role !== 'admin') return <Navigate to="/dashboard" replace />
+  return children
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -57,6 +69,8 @@ function App() {
                   <Route path="/"              element={<AuthRoute><LandingPage /></AuthRoute>} />
                   <Route path="/login"         element={<AuthRoute><Login /></AuthRoute>} />
                   <Route path="/signup"        element={<AuthRoute><Signup /></AuthRoute>} />
+                  <Route path="/request-access" element={<AuthRoute><RequestAccess /></AuthRoute>} />
+                  <Route path="/accept-invite" element={<AuthRoute><AcceptInvite /></AuthRoute>} />
                   <Route path="/verify-email"  element={<VerifyEmail />} />
 
                   {/* Internal App */}
@@ -84,7 +98,16 @@ function App() {
                     <Route path="deliverability"     element={<Deliverability />} />
                     <Route path="mailboxes"          element={<Mailboxes />} />
                     <Route path="pricing"            element={<Pricing />} />
+                    <Route path="usage"              element={<UsageDashboard />} />
                     <Route path="settings"           element={<Settings />} />
+                    <Route
+                      path="admin"
+                      element={
+                        <AdminRoute>
+                          <AdminConsole />
+                        </AdminRoute>
+                      }
+                    />
 
                     {/* Default authenticated route → Dashboard */}
                     <Route path="*" element={<Navigate to="/dashboard" replace />} />

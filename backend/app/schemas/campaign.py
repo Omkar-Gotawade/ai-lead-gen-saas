@@ -1,6 +1,6 @@
 """Campaign and sequence step schemas."""
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 from datetime import datetime
 
@@ -87,6 +87,7 @@ class CampaignPreflightFinding(BaseModel):
     check: str
     title: str
     severity: str
+    category: Optional[str] = None
     message: str
     action_label: Optional[str] = None
     action_path: Optional[str] = None
@@ -100,6 +101,8 @@ class CampaignPreflightResponse(BaseModel):
     warning_count: int
     enrolled_count: int
     sendable_count: int
+    checked_at: Optional[datetime] = None
+    quotas: Optional[Dict[str, Any]] = None
     findings: List[CampaignPreflightFinding]
 
 

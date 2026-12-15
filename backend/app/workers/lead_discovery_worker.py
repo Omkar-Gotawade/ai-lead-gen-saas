@@ -11,6 +11,7 @@ frontend can render rich person cards without a DB migration.
 from celery import shared_task
 from sqlalchemy.orm import Session
 from datetime import datetime
+from typing import Optional
 import uuid
 import json
 import logging
@@ -367,6 +368,8 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
             db.refresh(job)
             job.status = "completed"
             job.completed_at = datetime.utcnow()
+            from app.services.quota import settle_discovery_quota
+            settle_discovery_quota(db, job.id, job.leads_created or 0, failed=False)
             db.commit()
             logger.info("Job %s done via serp_crawl -- leads=%d", job_id, job.leads_created)
             return {"job_id": job_id, "pipeline": "serp_crawl",
@@ -379,6 +382,8 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
             logger.info("Job %s cancelled after pipeline fetch", job_id)
             job.status = "cancelled"
             job.completed_at = datetime.utcnow()
+            from app.services.quota import settle_discovery_quota
+            settle_discovery_quota(db, job.id, 0, failed=False)
             db.commit()
             return {"job_id": job_id, "status": "cancelled"}
 
@@ -399,6 +404,8 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
         job.leads_created = leads_created
         job.status = "completed"
         job.completed_at = datetime.utcnow()
+        from app.services.quota import settle_discovery_quota
+        settle_discovery_quota(db, job.id, leads_created, failed=False)
         db.commit()
 
         logger.info("Job %s done via %s -- people=%d leads=%d", job_id, pipeline, len(people), leads_created)
@@ -413,12 +420,30 @@ def run_lead_discovery(self, job_id: str, max_results: int = 25):
                 j.status = "failed"
                 j.error_message = str(exc)[:900]
                 j.completed_at = datetime.utcnow()
+                if self.request.retries >= self.max_retries:
+                    from app.services.quota import settle_discovery_quota
+                    settle_discovery_quota(db, j.id, 0, failed=True)
                 db.commit()
         except Exception as inner:
             logger.error("Could not update job status: %s", inner)
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=60)
         return {"error": str(exc)}
+    finally:
+        db.close()
+
+
+@shared_task(name="reconcile_stale_discovery_jobs")
+def reconcile_stale_discovery_jobs_task(stale_after_minutes: Optional[int] = None) -> dict:
+    """Periodic Celery task to recover stale discovery quota reservations."""
+    from app.services.quota import reconcile_stale_discovery_reservations
+
+    db = SessionLocal()
+    try:
+        minutes = stale_after_minutes or getattr(settings, "DISCOVERY_STALE_JOB_MINUTES", 60)
+        recovered = reconcile_stale_discovery_reservations(db, stale_after_minutes=minutes)
+        db.commit()
+        return {"recovered": recovered}
     finally:
         db.close()
 

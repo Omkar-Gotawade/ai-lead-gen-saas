@@ -1,5 +1,5 @@
 """Lead Discovery Job model for tracking automated lead discovery tasks."""
-from sqlalchemy import Column, String, DateTime, Integer
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from datetime import datetime
 import uuid
@@ -35,6 +35,8 @@ class LeadDiscoveryJob(Base):
     leads_verify_required = Column(Integer, default=0)
     leads_rejected = Column(Integer, default=0)
     hunter_credits_used = Column(Integer, default=0)
+    quota_reserved = Column(Integer, default=0, server_default="0", nullable=False)
+    quota_settled = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     
     # Error tracking
     error_message = Column(String(1000), nullable=True)

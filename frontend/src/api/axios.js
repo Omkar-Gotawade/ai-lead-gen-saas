@@ -19,15 +19,21 @@ api.interceptors.request.use(
   }
 )
 
-// Response interceptor to handle 401 errors
+// Response interceptor to handle 401 errors and suspended-account 403 responses
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const statusCode = error.response?.status
+    const detail = error.response?.data?.detail
+    const isSuspended =
+      statusCode === 403 &&
+      typeof detail === 'string' &&
+      detail.toLowerCase().includes('suspended')
+
+    if (statusCode === 401 || isSuspended) {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      // Let React Router's ProtectedRoute handle the redirect to /login
-      // otherwise this disrupts public pages like the Landing Page.
+      window.dispatchEvent(new Event('auth:unauthorized'))
     }
     return Promise.reject(error)
   }

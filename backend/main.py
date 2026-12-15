@@ -2,7 +2,11 @@
 import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from app.config import settings
+from app.database import SessionLocal
+from app.services.redis_service import RedisService
 from app.routes import (
     auth_router,
     leads_router,
@@ -14,6 +18,9 @@ from app.routes import (
     lead_discovery_router,
     ai_config_router,
     spam_check_router,
+    early_access_router,
+    admin_router,
+    usage_router,
 )
 from app.routes.companies import router as companies_router
 from app.routes.contacts import router as contacts_router
@@ -23,10 +30,6 @@ from app.routes.metrics import router as metrics_router
 from app.routes.deliverability import router as deliverability_router
 from app.routes.onboarding import router as onboarding_router
 from app.middleware import RateLimitMiddleware
-from app.database import engine, Base
-
-# Create database tables
-Base.metadata.create_all(bind=engine)
 
 # Create FastAPI application
 _debug = os.getenv("DEBUG", "false").lower() == "true"
@@ -68,6 +71,9 @@ app.include_router(verification_router)
 app.include_router(ai_config_router, prefix="/api", tags=["ai_config"])
 app.include_router(spam_check_router, prefix="/api", tags=["spam_check"])
 app.include_router(onboarding_router)
+app.include_router(early_access_router)
+app.include_router(admin_router)
+app.include_router(usage_router)
 
 
 @app.get("/")
@@ -82,5 +88,36 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint."""
+    """Liveness health check endpoint."""
     return {"status": "healthy"}
+
+
+@app.get("/health/ready")
+async def readiness_check():
+    """Readiness check verifying PostgreSQL and Redis connectivity without exposing secrets."""
+    db_ok = False
+    redis_ok = False
+
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+    finally:
+        db.close()
+
+    try:
+        client = RedisService.get_client()
+        redis_ok = bool(client and client.ping())
+    except Exception:
+        redis_ok = False
+
+    payload = {
+        "status": "ready" if (db_ok and redis_ok) else "degraded",
+        "checks": {
+            "database": "ok" if db_ok else "unavailable",
+            "redis": "ok" if redis_ok else "unavailable",
+        },
+    }
+    return JSONResponse(status_code=200 if (db_ok and redis_ok) else 503, content=payload)

@@ -644,6 +644,8 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
             job.status = "completed"
             job.completed_at = datetime.utcnow()
             job.error_message = None
+            from app.services.quota import settle_discovery_quota
+            settle_discovery_quota(db, job.id, 0, failed=False)
             db.commit()
             return
 
@@ -688,6 +690,8 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
             job.completed_at = datetime.utcnow()
             job.error_message = None
             job.domains_found = 0
+            from app.services.quota import settle_discovery_quota
+            settle_discovery_quota(db, job.id, 0, failed=False)
             db.commit()
             return
 
@@ -1062,6 +1066,8 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
         job.status        = "completed"
         job.completed_at  = datetime.utcnow()
         job.error_message = None   # Clear progress label
+        from app.services.quota import settle_discovery_quota
+        settle_discovery_quota(db, job.id, leads_created, failed=False)
         db.commit()
         logger.info(
             "Keyword search %s done: %d companies, %d leads",
@@ -1086,6 +1092,8 @@ def run_keyword_search(self, job_id: str, max_results: int = 25) -> None:
             job.error_message = str(exc)[:900]
             job.completed_at  = datetime.utcnow()
             try:
+                from app.services.quota import settle_discovery_quota
+                settle_discovery_quota(db, job.id, 0, failed=True)
                 db.commit()
                 AuditLogger.log_discovery_event(
                     "discovery_failed",

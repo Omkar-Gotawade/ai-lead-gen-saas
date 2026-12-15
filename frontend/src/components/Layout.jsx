@@ -28,6 +28,8 @@ import {
   ExternalLink,
   Sparkles,
   ChevronRight,
+  Activity,
+  Gauge,
 } from 'lucide-react'
 
 /* ─── Navigation items ─────────────────────────────────────── */
@@ -40,14 +42,20 @@ const mainNav = [
   { name: 'Deliverability', to: '/deliverability',  icon: ShieldCheck },
   { name: 'Mailboxes',      to: '/mailboxes',       icon: Mails },
   { name: 'Analytics',      to: '/metrics',         icon: ChartNoAxesColumnIncreasing },
+  { name: 'Webhooks',       to: '/webhooks',        icon: Activity },
 ]
 
 const bottomNav = [
+  { name: 'Usage & Quotas', to: '/usage', icon: Gauge },
   { name: 'Pricing & Plans', to: '/pricing', icon: WalletCards },
   { name: 'Settings', to: '/settings', icon: SlidersHorizontal },
 ]
 
-const allNav = [...mainNav, ...bottomNav]
+const adminNav = [
+  { name: 'Admin Console', to: '/admin', icon: ShieldCheck },
+]
+
+const allNav = [...mainNav, ...bottomNav, ...adminNav]
 
 function getPageTitle(pathname) {
   const match = allNav.find(
@@ -152,6 +160,10 @@ function Sidebar({ onClose }) {
           {bottomNav.map((item) => (
             <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
           ))}
+          {user?.role === 'admin' &&
+            adminNav.map((item) => (
+              <NavItem key={item.to} item={item} isActive={isActive(item.to)} onClick={onClose} />
+            ))}
         </div>
       </nav>
 
@@ -189,7 +201,7 @@ function Sidebar({ onClose }) {
               >
                 <div className="px-3 py-2 border-b border-border-subtle mb-1">
                   <div className="text-xs font-bold text-ink-900">{displayName}</div>
-                  <div className="text-[10px] text-brand-600 font-semibold">Pro Growth Tier</div>
+                  <div className="text-[10px] text-ink-500 font-medium truncate">{user?.email || 'Workspace Member'}</div>
                 </div>
                 <button
                   onClick={() => { setUserMenuOpen(false); navigate('/settings'); }}
@@ -271,7 +283,7 @@ const Layout = () => {
         </div>
       )}
       <div
-        className={`fixed inset-y-0 left-0 z-50 md:hidden w-64 transition-transform duration-250 ease-out ${
+        className={`fixed inset-y-0 left-0 z-50 md:hidden w-64 transition-transform duration-300 ease-out ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -309,17 +321,19 @@ const Layout = () => {
 
           {/* Right: Quick Action Launchpad */}
           <div className="flex items-center gap-3">
-            {/* Quick search shortcut pill */}
-            <div
+            {/* Quick search shortcut button (desktop + mobile) */}
+            <button
+              type="button"
               onClick={() => setCommandPaletteOpen(true)}
-              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-1 border border-border-subtle text-xs text-ink-500 cursor-pointer hover:border-brand-500 hover:text-brand-600 transition-all select-none group"
+              aria-label="Open command palette"
+              className="flex items-center gap-2 px-2.5 lg:px-3 py-1.5 rounded-xl bg-surface-1 border border-border-subtle text-xs text-ink-500 hover:border-brand-500 hover:text-brand-600 transition-all group"
             >
               <Search className="w-3.5 h-3.5 text-ink-400 group-hover:text-brand-600 transition-colors" />
-              <span>Search leads, pages, actions...</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-surface-3 text-[10px] font-mono font-bold text-ink-500">
+              <span className="hidden lg:inline">Search leads, pages, actions...</span>
+              <kbd className="hidden lg:inline px-1.5 py-0.5 rounded bg-surface-3 text-[10px] font-mono font-bold text-ink-500">
                 ⌘K
               </kbd>
-            </div>
+            </button>
 
             <FeedbackWidget />
             {/* + New Campaign Button */}

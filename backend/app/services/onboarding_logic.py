@@ -374,7 +374,13 @@ def generation_context_from_profile(profile: Optional[Dict[str, Any]], explicit:
     return text or provided or "our product or service"
 
 
-def content_readiness_findings(campaign_id: str, steps: Iterable[Any], leads: Iterable[Any]) -> List[Dict[str, Any]]:
+def content_readiness_findings(
+    campaign_id: str,
+    steps: Iterable[Any],
+    leads: Iterable[Any],
+    spf_configured: Optional[bool] = None,
+    dkim_configured: Optional[bool] = None,
+) -> List[Dict[str, Any]]:
     """Additional readiness findings from existing content and audience data."""
     findings: List[Dict[str, Any]] = []
     ordered = sorted(list(steps), key=lambda step: getattr(step, "step_index", 0))
@@ -396,36 +402,53 @@ def content_readiness_findings(campaign_id: str, steps: Iterable[Any], leads: It
         })
 
     if ordered:
-        opening = ordered[0]
-        body = getattr(opening, "body_template", "") or ""
-        subject = getattr(opening, "subject_template", "") or ""
-        analysis = analyze_email(
-            email_body=f"{subject}\n{body}",
-            company_name=None,
-            bounce_rate=0.0,
-            spam_rate=0.0,
-            spf_configured=True,
-            dkim_configured=True,
-        )
-        issues = list(analysis.get("issues") or [])
-        if issues:
-            severity = "blocker" if analysis.get("level") == "critical" else "warning"
+        effective_spf = bool(spf_configured) if spf_configured is not None else False
+        effective_dkim = bool(dkim_configured) if dkim_configured is not None else False
+        step_issues: List[str] = []
+        has_critical_spam = False
+        for step in ordered:
+            step_num = getattr(step, "step_index", 1)
+            subject = getattr(step, "subject_template", "") or ""
+            body = getattr(step, "body_template", "") or ""
+            if not (subject.strip() or body.strip()):
+                continue
+            analysis = analyze_email(
+                email_body=f"{subject}\n{body}".strip(),
+                company_name=None,
+                bounce_rate=0.0,
+                spam_rate=0.0,
+                spf_configured=effective_spf,
+                dkim_configured=effective_dkim,
+            )
+            issues = list(analysis.get("issues") or [])
+            # Filter DNS-only issues from content check when DNS is evaluated separately
+            content_issues = [
+                issue for issue in issues
+                if "SPF" not in issue and "DKIM" not in issue
+            ]
+            if content_issues:
+                if analysis.get("level") == "critical":
+                    has_critical_spam = True
+                step_issues.append(f"Step {step_num}: " + "; ".join(content_issues))
+
+        if step_issues:
+            severity = "blocker" if has_critical_spam else "warning"
             findings.append({
                 "check": "spam_content",
-                "title": "Spam content analysis",
+                "title": "Spam & link content analysis",
                 "severity": severity,
                 "category": "critical" if severity == "blocker" else "warning",
-                "message": "The opening email triggered content checks: " + "; ".join(issues) + ". This is not a guarantee of inbox placement.",
+                "message": "Sequence content checks flagged: " + " | ".join(step_issues) + ". This is not a guarantee of inbox placement.",
                 "action_label": "Edit sequence",
                 "action_path": f"/campaigns/{campaign_id}",
             })
         else:
             findings.append({
                 "check": "spam_content",
-                "title": "Spam content analysis",
+                "title": "Spam & link content analysis",
                 "severity": "pass",
                 "category": "passed",
-                "message": "The opening email did not trigger the configured content checks. This does not guarantee inbox placement.",
+                "message": f"All {len(ordered)} sequence step(s) passed the configured spam and link checks. This does not guarantee inbox placement.",
                 "action_label": "Review sequence",
                 "action_path": f"/campaigns/{campaign_id}",
             })

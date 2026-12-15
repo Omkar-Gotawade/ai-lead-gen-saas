@@ -406,6 +406,19 @@ def start_website_analysis(db: Session, user: User, url: str, force: bool = Fals
         if recent and recent.result:
             return _analysis_response(recent)
 
+    try:
+        from app.services.quota import (
+            QuotaExceededError,
+            commit_ai_generation_quota,
+            raise_quota_http_error,
+            release_ai_generation_quota,
+            reserve_ai_generation_quota,
+        )
+
+        reserve_ai_generation_quota(db, user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
     record = WebsiteAnalysisRecord(user_id=user.id, url=normalized[:1000], status="pending", created_at=datetime.utcnow())
     db.add(record)
     db.commit()
@@ -413,6 +426,7 @@ def start_website_analysis(db: Session, user: User, url: str, force: bool = Fals
     record_event(db, user.id, "website_analysis_started", {"analysis_id": str(record.id)})
     try:
         result = analyze_business_website(normalized)
+        commit_ai_generation_quota(db, user.id, count=1)
         record.status = "completed"
         record.result = result
         record.url = (result.get("source_urls") or [normalized])[0][:1000]
@@ -427,6 +441,7 @@ def start_website_analysis(db: Session, user: User, url: str, force: bool = Fals
             f"{user.id}:website_analysis_completed:{record.id}",
         )
     except WebsiteAnalysisError as exc:
+        release_ai_generation_quota(db, user.id, count=1)
         record.status = "failed"
         record.error = str(exc)[:500]
         record.completed_at = datetime.utcnow()
@@ -543,7 +558,7 @@ async def launch_guided_campaign(db: Session, user: User, guided_id: UUID, confi
     campaign = _owned_campaign(db, user, state.campaign_id)
     if campaign.status == CampaignStatus.ACTIVE:
         return {"status": "already_active", "campaign_id": str(campaign.id), "sent": False}
-    from app.routes.campaigns import _campaign_preflight, activate_campaign
+    from app.routes.campaigns import ActivateCampaignRequest, _campaign_preflight, activate_campaign
 
     preflight = _campaign_preflight(db, campaign, user)
     if not preflight.get("ready"):
@@ -553,7 +568,12 @@ async def launch_guided_campaign(db: Session, user: User, guided_id: UUID, confi
             status_code=409,
             detail={"message": "Acknowledge readiness warnings before launching.", "preflight": preflight},
         )
-    result = await activate_campaign(str(campaign.id), user, db)
+    result = await activate_campaign(
+        str(campaign.id),
+        user,
+        db,
+        request=ActivateCampaignRequest(acknowledge_warnings=acknowledge_warnings),
+    )
     state.stage = "review"
     state.updated_at = datetime.utcnow()
     db.commit()
@@ -588,8 +608,25 @@ async def research_owned_lead(db: Session, user: User, lead_id: UUID) -> Dict[st
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found.")
     from app.services.lead_research_service import research_lead_with_status
+    from app.services.quota import (
+        QuotaExceededError,
+        commit_ai_generation_quota,
+        raise_quota_http_error,
+        release_ai_generation_quota,
+        reserve_ai_generation_quota,
+    )
 
-    notes, status = await research_lead_with_status(lead)
+    try:
+        reserve_ai_generation_quota(db, user.id, count=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
+
+    try:
+        notes, status = await research_lead_with_status(lead)
+        commit_ai_generation_quota(db, user.id, count=1)
+    except Exception:
+        release_ai_generation_quota(db, user.id, count=1)
+        raise
     if notes:
         lead.research_notes = notes
         db.commit()

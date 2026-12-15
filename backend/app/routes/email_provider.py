@@ -1,11 +1,15 @@
 """Email provider configuration routes."""
 from typing import Optional
+from datetime import datetime
+from uuid import uuid4
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.models.user import User
 from app.models.email_provider import EmailProviderSettings, ProviderType
+from app.models.sending_log import SendingLog, SendStatus
 from app.schemas.email import (
     EmailProviderConnectRequest,
     EmailProviderResponse,
@@ -13,9 +17,64 @@ from app.schemas.email import (
 )
 from app.services.auth import get_current_user
 from app.services.crypto_service import encrypt_value
-from app.services.email_sender import send_email
+from app.services.email_sender import (
+    EmailSendResult,
+    ProviderOutcome,
+    ProviderSendError,
+    send_email,
+)
+from app.services.campaign_guard import lock_user_daily_send_capacity
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+def _persist_test_send_outcome(
+    sending_log_id,
+    *,
+    accepted: bool,
+    provider_result: Optional[EmailSendResult] = None,
+    error_message: Optional[str] = None,
+    ambiguous: bool = False,
+) -> bool:
+    outcome_db = SessionLocal()
+    try:
+        sending_log = outcome_db.query(SendingLog).filter(
+            SendingLog.id == sending_log_id
+        ).with_for_update().first()
+        if not sending_log:
+            return False
+
+        if accepted:
+            if sending_log.status not in (
+                SendStatus.SENDING,
+                SendStatus.AMBIGUOUS,
+                SendStatus.SENT,
+            ):
+                return False
+            sending_log.status = SendStatus.SENT
+            sending_log.sent_at = sending_log.sent_at or datetime.utcnow()
+            sending_log.error_message = None
+            sending_log.failed_at = None
+            if provider_result:
+                sending_log.provider_message_id = provider_result.rfc_message_id
+                sending_log.provider_request_id = provider_result.provider_request_id
+        else:
+            if sending_log.status != SendStatus.SENDING:
+                return False
+            sending_log.status = (
+                SendStatus.AMBIGUOUS if ambiguous else SendStatus.FAILED
+            )
+            sending_log.error_message = (error_message or "Provider send failed")[:1000]
+            sending_log.failed_at = datetime.utcnow()
+
+        outcome_db.commit()
+        return True
+    except Exception:
+        outcome_db.rollback()
+        raise
+    finally:
+        outcome_db.close()
 
 
 @router.post("/email-providers", response_model=EmailProviderResponse)
@@ -68,6 +127,7 @@ async def connect_email_provider(
         provider.smtp_password_encrypted = encrypt_value(request.smtp_password)
         provider.use_tls = request.use_tls if request.use_tls is not None else True
         provider.use_ssl = request.use_ssl if request.use_ssl is not None else False
+        provider.sendgrid_webhook_public_key = None
         
     elif request.provider_type == "sendgrid":
         if not request.sendgrid_api_key:
@@ -77,6 +137,8 @@ async def connect_email_provider(
             )
         
         provider.sendgrid_api_key_encrypted = encrypt_value(request.sendgrid_api_key)
+        if request.sendgrid_webhook_public_key and request.sendgrid_webhook_public_key.strip():
+            provider.sendgrid_webhook_public_key = request.sendgrid_webhook_public_key.strip()
     
     else:
         raise HTTPException(
@@ -107,8 +169,7 @@ async def get_email_provider(
     db: Session = Depends(get_db)
 ):
     """
-    Get email provider configuration.
-    First checks user's own config, then falls back to any system provider.
+    Get the authenticated user's email provider configuration.
     
     Args:
         current_user: Authenticated user
@@ -142,8 +203,7 @@ async def test_email_provider(
     db: Session = Depends(get_db)
 ):
     """
-    Send a test email using configured provider.
-    Falls back to any system provider if user doesn't have own config.
+    Send a test email using the authenticated user's configured provider.
     
     Args:
         request: Test email request
@@ -153,35 +213,124 @@ async def test_email_provider(
     Returns:
         Success message
     """
-    # Try user's own provider first, then any system provider
-    provider = db.query(EmailProviderSettings).filter(
+    db.expire_on_commit = False
+    # Never use another user's provider credentials for a test send.
+    providers = db.query(EmailProviderSettings).filter(
         EmailProviderSettings.user_id == current_user.id
-    ).first()
+    ).all()
     
-    if not provider:
-        provider = db.query(EmailProviderSettings).first()
-    
-    if not provider:
+    if not providers:
         raise HTTPException(
             status_code=404,
             detail="Email provider not configured. Please configure one first."
         )
-    
+    if len(providers) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Email provider configuration is ambiguous.",
+        )
+    provider = providers[0]
+
+    now = datetime.utcnow()
+    if not lock_user_daily_send_capacity(db, current_user.id, now=now):
+        raise HTTPException(status_code=429, detail="Daily send limit reached")
+
+    sending_log = SendingLog(
+        user_id=current_user.id,
+        provider_settings_id=provider.id,
+        provider_type=provider.provider_type.value,
+        to_email=request.to_email,
+        subject=request.subject,
+        body=request.body,
+        message_id=f"provider-test:{uuid4()}",
+        status=SendStatus.CLAIMED,
+        created_at=now,
+    )
+    db.add(sending_log)
+    db.commit()
+    db.refresh(sending_log)
+
+    sending_log.status = SendStatus.SENDING
+    sending_log.created_at = datetime.utcnow()
+    db.commit()
+    sending_log_id = sending_log.id
+    provider_id = provider.id
+    db.close()
+
     try:
-        send_email(
+        result = send_email(
             provider_settings=provider,
             to_email=request.to_email,
             subject=request.subject,
-            body=request.body
+            body=request.body,
+            custom_args={
+                "prosario_provider_settings_id": str(provider_id),
+                "prosario_sending_log_id": str(sending_log_id),
+                "prosario_user_id": str(current_user.id),
+            },
         )
-        
-        return {"success": True, "message": "Test email sent successfully"}
-        
-    except Exception as e:
+    except ProviderSendError as exc:
+        _persist_test_send_outcome(
+            sending_log_id,
+            accepted=False,
+            ambiguous=exc.outcome == ProviderOutcome.AMBIGUOUS,
+            error_message=(
+                f"provider_outcome_unknown: {exc}"
+                if exc.outcome == ProviderOutcome.AMBIGUOUS
+                else f"not_sent:{exc.outcome.value}: {exc}"
+            ),
+        )
+        if exc.outcome == ProviderOutcome.AMBIGUOUS:
+            raise HTTPException(
+                status_code=502,
+                detail="Provider outcome is ambiguous; this test was not automatically retried.",
+            ) from exc
         raise HTTPException(
-            status_code=500,
-            detail=f"Failed to send test email: {str(e)}"
+            status_code=502,
+            detail=f"Provider did not accept the test email ({exc.outcome.value}).",
+        ) from exc
+    except Exception as exc:
+        _persist_test_send_outcome(
+            sending_log_id,
+            accepted=False,
+            ambiguous=True,
+            error_message=f"provider_outcome_unknown: {exc}",
         )
+        raise HTTPException(
+            status_code=502,
+            detail="Provider outcome is ambiguous; this test was not automatically retried.",
+        ) from exc
+
+    if isinstance(result, EmailSendResult):
+        send_result = result
+    else:
+        send_result = EmailSendResult(rfc_message_id=result)
+    try:
+        if not _persist_test_send_outcome(
+            sending_log_id,
+            accepted=True,
+            provider_result=send_result,
+        ):
+            raise RuntimeError("Sending log changed before acceptance was recorded")
+    except Exception as exc:
+        try:
+            _persist_test_send_outcome(
+                sending_log_id,
+                accepted=False,
+                ambiguous=True,
+                error_message="provider_outcome_unknown: accepted but commit failed",
+            )
+        except Exception:
+            logger.exception(
+                "Could not persist ambiguous provider-test outcome for log=%s",
+                sending_log_id,
+            )
+        raise HTTPException(
+            status_code=502,
+            detail="Provider accepted the test, but its outcome could not be recorded.",
+        ) from exc
+
+    return {"success": True, "message": "Test email accepted by provider"}
 
 
 @router.delete("/email-provider/me")

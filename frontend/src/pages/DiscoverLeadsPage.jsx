@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react"
+import { useNavigate } from "react-router-dom"
 import {
   Search, MapPin, Briefcase, Globe, Clock,
   CheckCircle, AlertCircle, Loader2, ArrowRight,
@@ -94,6 +95,7 @@ const statusVariant = (s) =>
     : "secondary"
 
 export default function DiscoverLeadsPage() {
+  const navigate = useNavigate()
   const [formData, setFormData] = useState({
     keywords: "", location: "", industry: "", max_results: 25,
   })
@@ -196,7 +198,9 @@ export default function DiscoverLeadsPage() {
         const cardRes = await api.get(`/api/lead-discovery/${jobId}/companies`)
         setCompanyCards(cardRes.data || [])
       } catch (_) { setCompanyCards([]) }
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      const mainEl = document.getElementById("main-content")
+      if (mainEl) mainEl.scrollTo({ top: 0, behavior: "smooth" })
+      else window.scrollTo({ top: 0, behavior: "smooth" })
     } catch (_) { setError("Failed to load job details") }
   }
 
@@ -223,7 +227,7 @@ export default function DiscoverLeadsPage() {
   const jobDone = ["completed", "failed", "cancelled"].includes(jobStatus?.job?.status || "")
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -386,7 +390,7 @@ export default function DiscoverLeadsPage() {
                         company={company}
                         onSave={handleSaveLead}
                         saving={savingIds.has(company.id)}
-                        onAddToCampaign={() => window.location.href = '/campaigns'}
+                        onAddToCampaign={() => navigate('/campaigns')}
                       />
                     ))}
                   </div>

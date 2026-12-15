@@ -139,7 +139,7 @@ const Leads = () => {
   };
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -207,45 +207,45 @@ const Leads = () => {
 
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-            <span>Deliverability Status</span>
+            <span>Sendable Leads</span>
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-emerald-600 tracking-tight">
-              99.2%
+              {leads.length > 0 ? `${leads.filter(l => l.send_eligibility === 'SENDABLE').length} / ${leads.length}` : '0'}
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              Zero invalid MX bounces
+              {leads.length > 0 ? 'Marked SENDABLE on this page' : 'No leads loaded yet'}
             </p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-            <span>AI Enriched</span>
+            <span>AI Researched</span>
             <Sparkles className="w-4 h-4 text-purple-600" />
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-purple-600 tracking-tight">
-              100%
+              {leads.length > 0 ? `${leads.filter(l => Boolean(l.research_notes || l.enriched_data || l.linkedin_headline)).length} / ${leads.length}` : '0'}
             </div>
             <p className="text-xs text-ink-400 mt-1 font-medium">
-              Deep company profiles ready
+              Leads with research or enrichment data
             </p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-            <span>Active In Sequence</span>
-            <Zap className="w-4 h-4 text-emerald-500" />
+            <span>Do Not Contact</span>
+            <Zap className="w-4 h-4 text-amber-500" />
           </div>
           <div>
             <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-              {Math.min(total, 12)}
+              {leads.filter(l => l.do_not_contact || l.is_do_not_contact).length}
             </div>
-            <p className="text-xs text-emerald-600 mt-1 font-medium flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" /> Warm outreach in progress
+            <p className="text-xs text-ink-400 mt-1 font-medium flex items-center gap-1">
+              <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Excluded from outreach
             </p>
           </div>
         </div>

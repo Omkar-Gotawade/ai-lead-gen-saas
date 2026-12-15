@@ -61,8 +61,10 @@ export const enqueueLeadsToCampaign = async (campaignId, leadIds) => {
 /**
  * Activate a campaign - sets status to active and schedules all pending leads
  */
-export const activateCampaign = async (campaignId) => {
-  const response = await api.post(`/api/${campaignId}/activate`);
+export const activateCampaign = async (campaignId, options = {}) => {
+  const response = await api.post(`/api/${campaignId}/activate`, {
+    acknowledge_warnings: Boolean(options.acknowledge_warnings),
+  });
   return response.data;
 };
 

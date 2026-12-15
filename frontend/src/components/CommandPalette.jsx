@@ -18,6 +18,7 @@ import {
   X,
   Zap,
   Building2,
+  Gauge,
 } from 'lucide-react'
 import api from '../api'
 
@@ -61,9 +62,11 @@ export default function CommandPalette({ isOpen, onClose }) {
     const timer = setTimeout(async () => {
       try {
         setSearchingLeads(true)
-        const res = await api.get('/api/leads/', { params: { search: query, limit: 5 } })
+        const res = await api.get('/leads', { params: { search: query, page: 1, page_size: 5 } })
         if (Array.isArray(res.data)) {
           setLeadResults(res.data.slice(0, 4))
+        } else if (Array.isArray(res.data?.leads)) {
+          setLeadResults(res.data.leads.slice(0, 4))
         } else if (Array.isArray(res.data?.items)) {
           setLeadResults(res.data.items.slice(0, 4))
         }
@@ -85,7 +88,9 @@ export default function CommandPalette({ isOpen, onClose }) {
     { name: 'Deliverability Sentinel', to: '/deliverability', icon: ShieldCheck, category: 'Navigation' },
     { name: 'Mailboxes & Warmup', to: '/mailboxes', icon: Inbox, category: 'Navigation' },
     { name: 'Conversion Analytics', to: '/metrics', icon: BarChart2, category: 'Navigation' },
+    { name: 'Webhooks Debug', to: '/webhooks', icon: Zap, category: 'Navigation' },
     { name: 'Workspace Settings', to: '/settings', icon: Settings, category: 'Navigation' },
+    { name: 'Usage & Quotas', to: '/usage', icon: Gauge, category: 'Navigation' },
     { name: 'Pricing & Plans', to: '/pricing', icon: Sparkles, category: 'Navigation' },
   ]
 
@@ -118,7 +123,7 @@ export default function CommandPalette({ isOpen, onClose }) {
   // Lead items formatted as selectable options
   const formattedLeads = leadResults.map(lead => ({
     name: `${lead.first_name || ''} ${lead.last_name || ''}`.trim() || lead.email,
-    sub: lead.company_name || lead.email,
+    sub: lead.company || lead.company_name || lead.email,
     icon: Building2,
     category: 'Matching Contacts',
     perform: () => {
@@ -152,15 +157,20 @@ export default function CommandPalette({ isOpen, onClose }) {
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 sm:pt-28 px-4">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 sm:pt-28 px-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
+    >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/60 backdrop-blur-md transition-opacity duration-200"
         onClick={onClose}
       />
 
       {/* Modal Card */}
-      <div className="relative w-full max-w-xl glass-card rounded-3xl overflow-hidden shadow-2xl z-10 border border-border-subtle bg-surface-0 animate-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-xl glass-card rounded-3xl overflow-hidden shadow-2xl z-10 border border-border-subtle bg-surface-0">
         
         {/* Search Input Bar */}
         <div className="flex items-center px-4 py-3.5 border-b border-border-subtle gap-3">

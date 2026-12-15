@@ -14,12 +14,12 @@ import {
   Legend,
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
-import { 
-  Calendar, 
-  BarChart2, 
-  Mail, 
-  CheckCircle2, 
-  MessageSquare, 
+import {
+  Calendar,
+  BarChart2,
+  Mail,
+  CheckCircle2,
+  MessageSquare,
   AlertTriangle,
   TrendingUp,
   Users,
@@ -28,7 +28,8 @@ import {
   ShieldCheck,
   Zap,
   ArrowUpRight,
-  Filter
+  Filter,
+  AlertCircle,
 } from 'lucide-react';
 
 import { Alert, AlertDescription } from '../components/ui/Alert';
@@ -48,12 +49,16 @@ export default function MetricsDashboard() {
   const { user, loading: authLoading } = useAuth();
   const [overview, setOverview] = useState({
     emails_sent: 0,
+    emails_accepted: 0,
     emails_delivered: 0,
     replies: 0,
     reply_rate: 0,
     bounces: 0,
     bounce_rate: 0,
-    unique_leads_contacted: 0
+    unique_leads_contacted: 0,
+    emails_failed: 0,
+    emails_pending: 0,
+    emails_ambiguous: 0
   });
   const [timeline, setTimeline] = useState(null);
   const [repliedLeads, setRepliedLeads] = useState([]);
@@ -108,18 +113,36 @@ export default function MetricsDashboard() {
     }
   }, [dateRange, period, user, authLoading]);
 
-  const chartData = timeline?.data ?? [];
   const { isDark } = useTheme();
   const chartInk = isDark ? '#ffffff' : '#151815';
   const chartMuted = isDark ? '#bec8b8' : '#50594d';
   const chartBorder = isDark ? '#303630' : '#d8dfd3';
 
+  // Generate fallback timeline days if timeline is empty
+  const defaultDates = Array.from({ length: 14 }).map((_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (13 - i));
+    return d.toISOString().split('T')[0];
+  });
+
+  const chartData = timeline?.data?.length ? timeline.data : defaultDates.map(d => ({
+    date: d,
+    sent: 0,
+    accepted: 0,
+    delivered: 0,
+    replies: 0,
+    bounces: 0,
+    failed: 0,
+    pending: 0,
+    ambiguous: 0
+  }));
+
   const timelineChartData = {
     labels: chartData.map(d => d.date),
     datasets: [
       {
-        label: 'Sent',
-        data: chartData.map(d => d.sent),
+        label: 'Provider Accepted',
+        data: chartData.map(d => d.accepted ?? d.sent),
         borderColor: isDark ? '#b6ff00' : '#537516',
         backgroundColor: 'rgba(182, 255, 0, 0.10)',
         tension: 0.4,
@@ -156,6 +179,33 @@ export default function MetricsDashboard() {
         data: chartData.map(d => d.bounces),
         borderColor: '#ef4444',
         backgroundColor: 'rgba(239, 68, 68, 0.05)',
+        tension: 0.4,
+        pointRadius: 2,
+        borderWidth: 1.5,
+      },
+      {
+        label: 'Failed',
+        data: chartData.map(d => d.failed || 0),
+        borderColor: '#f97316',
+        backgroundColor: 'rgba(249, 115, 22, 0.05)',
+        tension: 0.4,
+        pointRadius: 2,
+        borderWidth: 1.5,
+      },
+      {
+        label: 'Pending',
+        data: chartData.map(d => d.pending || 0),
+        borderColor: '#64748b',
+        backgroundColor: 'rgba(100, 116, 139, 0.05)',
+        tension: 0.4,
+        pointRadius: 2,
+        borderWidth: 1.5,
+      },
+      {
+        label: 'Ambiguous',
+        data: chartData.map(d => d.ambiguous || 0),
+        borderColor: '#d97706',
+        backgroundColor: 'rgba(217, 119, 6, 0.05)',
         tension: 0.4,
         pointRadius: 2,
         borderWidth: 1.5,
@@ -204,13 +254,13 @@ export default function MetricsDashboard() {
 
   if (authLoading || loading) {
     return (
-      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+      <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
         <div className="space-y-2">
           <div className="h-8 w-48 rounded-xl bg-surface-2 animate-pulse" />
           <div className="h-4 w-72 rounded-lg bg-surface-2 animate-pulse" />
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
+          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
             <div key={i} className="glass-card rounded-2xl p-5 h-28 animate-pulse bg-surface-1" />
           ))}
         </div>
@@ -219,7 +269,7 @@ export default function MetricsDashboard() {
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
 
       {/* ── Page Header & Date Range ── */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -280,15 +330,15 @@ export default function MetricsDashboard() {
         <div className="workspace-metrics grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-4">
           <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
-              <span>Emails Sent</span>
+              <span>Provider Accepted</span>
               <Mail className="w-4 h-4 text-brand-600" />
             </div>
             <div>
               <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
-                {overview.emails_sent?.toLocaleString() || 0}
+                {(overview.emails_accepted ?? overview.emails_sent)?.toLocaleString() || 0}
               </div>
               <p className="text-xs text-ink-400 mt-1 font-medium">
-                Total outbound dispatches
+                Accepted by the provider; not a delivery confirmation
               </p>
             </div>
           </div>
@@ -336,6 +386,42 @@ export default function MetricsDashboard() {
                 Safely below 2% spam threshold
               </p>
             </div>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Pending</span>
+              <Clock className="w-4 h-4 text-slate-500" />
+            </div>
+            <div className="text-3xl font-display font-extrabold text-ink-900 tracking-tight">
+              {overview.emails_pending || 0}
+            </div>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Ambiguous</span>
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+            </div>
+            <div className="text-3xl font-display font-extrabold text-amber-600 tracking-tight">
+              {overview.emails_ambiguous || 0}
+            </div>
+            <p className="text-xs text-ink-400 mt-1 font-medium">
+              Not automatically retried
+            </p>
+          </div>
+
+          <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold text-ink-500 uppercase tracking-wider mb-2">
+              <span>Failed</span>
+              <AlertCircle className="w-4 h-4 text-red-500" />
+            </div>
+            <div className="text-3xl font-display font-extrabold text-red-600 tracking-tight">
+              {overview.emails_failed || 0}
+            </div>
+            <p className="text-xs text-ink-400 mt-1 font-medium">
+              Confirmed not accepted
+            </p>
           </div>
         </div>
       )}

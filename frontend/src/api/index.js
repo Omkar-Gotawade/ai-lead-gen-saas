@@ -13,6 +13,61 @@ export const authAPI = {
 
   resendVerification: (email) =>
     api.post('/auth/resend-verification', { email }),
+
+  getRegistrationConfig: () =>
+    api.get('/auth/registration-config'),
+
+  acceptInvite: (token, password, password_confirm) =>
+    api.post('/auth/accept-invite', { token, password, password_confirm }),
+}
+
+// Early Access API (public)
+export const earlyAccessAPI = {
+  apply: (payload) =>
+    api.post('/api/early-access/apply', payload),
+
+  getStatus: (token) =>
+    api.get('/api/early-access/status', { params: { token } }),
+}
+
+// User Usage API (real DB-backed quota & usage visibility)
+export const usageAPI = {
+  getMyUsage: () => api.get('/api/usage/me'),
+}
+
+// Admin API (requires admin role)
+export const adminAPI = {
+  listEarlyAccess: (params = {}) =>
+    api.get('/api/admin/early-access', { params }),
+
+  getEarlyAccess: (applicationId) =>
+    api.get(`/api/admin/early-access/${applicationId}`),
+
+  approveEarlyAccess: (applicationId) =>
+    api.post(`/api/admin/early-access/${applicationId}/approve`),
+
+  rejectEarlyAccess: (applicationId, rejection_reason) =>
+    api.post(`/api/admin/early-access/${applicationId}/reject`, {
+      ...(rejection_reason ? { rejection_reason } : {}),
+    }),
+
+  resendEarlyAccessInvite: (applicationId) =>
+    api.post(`/api/admin/early-access/${applicationId}/resend-invite`),
+
+  listAccounts: (params = {}) =>
+    api.get('/api/admin/accounts', { params }),
+
+  getAccountDetail: (userId) =>
+    api.get(`/api/admin/accounts/${userId}`),
+
+  getAccountUsage: (userId) =>
+    api.get(`/api/admin/accounts/${userId}/usage`),
+
+  updateAccountQuotas: (userId, payload) =>
+    api.patch(`/api/admin/accounts/${userId}/quotas`, payload),
+
+  updateAccountStatus: (userId, payload) =>
+    api.patch(`/api/admin/accounts/${userId}/status`, payload),
 }
 
 // Leads API

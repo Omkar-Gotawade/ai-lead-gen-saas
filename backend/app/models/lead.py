@@ -50,6 +50,7 @@ class Lead(Base):
     is_do_not_contact = Column(Boolean, default=False, nullable=False, index=True)
     dnc_reason = Column(String(255), nullable=True)
     dnc_at = Column(DateTime, nullable=True)
+    unsubscribed_at = Column(DateTime, nullable=True)
 
     # Sprint 2: Email enrichment fields
     email_status = Column(String(50), nullable=True)         # verified|public|likely|risky|invalid|catch_all|unknown

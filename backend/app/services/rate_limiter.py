@@ -14,6 +14,15 @@ LIMITS = {
     "discovery_import": (20, 60),     # 20 imports per minute per user
     "website_analysis": (5, 3600),    # 5 public website analyses per user per hour
     "feedback": (10, 3600),
+    "early_access_apply": (5, 3600),
+    "early_access_status": (20, 60),
+    "accept_invite": (10, 3600),
+}
+
+FAIL_CLOSED_SCOPES = {
+    "early_access_apply",
+    "early_access_status",
+    "accept_invite",
 }
 
 
@@ -24,22 +33,35 @@ def _bucket_key(scope: str, identity: str) -> str:
     return f"rate:{scope}:{identity}:{bucket}"
 
 
-def enforce_rate_limit(scope: str, identity: str) -> None:
+def enforce_rate_limit(scope: str, identity: str, *, fail_closed: bool = False) -> None:
     """Enforce fixed-window rate limits backed by Redis."""
     if scope not in LIMITS:
         return
 
+    must_fail_closed = fail_closed or scope in FAIL_CLOSED_SCOPES
     limit, ttl = LIMITS[scope]
     client = RedisService.get_client()
 
-    # Fail-open if Redis is unavailable to avoid taking down core APIs.
     if not client:
+        if must_fail_closed:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Rate limiting service is temporarily unavailable. Please try again shortly.",
+            )
         return
 
     key = _bucket_key(scope, identity)
-    count = client.incr(key)
-    if count == 1:
-        client.expire(key, ttl)
+    try:
+        count = client.incr(key)
+        if count == 1:
+            client.expire(key, ttl)
+    except Exception:
+        if must_fail_closed:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Rate limiting service is temporarily unavailable. Please try again shortly.",
+            )
+        return
 
     if count > limit:
         raise HTTPException(

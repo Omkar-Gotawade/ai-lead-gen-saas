@@ -14,6 +14,7 @@ from app.schemas.campaign import (
     SequenceStepResponse
 )
 from app.services.auth import get_current_user
+from app.services.quota import QuotaExceededError, enforce_sequence_step_quota, raise_quota_http_error
 
 router = APIRouter()
 
@@ -43,6 +44,11 @@ async def list_sequence_steps(
     
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
+
+    try:
+        enforce_sequence_step_quota(db, current_user.id, campaign_id, steps_to_add=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
     
     steps = db.query(SequenceStep).filter(
         SequenceStep.campaign_id == campaign_id
@@ -78,6 +84,11 @@ async def create_sequence_step(
     
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
+
+    try:
+        enforce_sequence_step_quota(db, current_user.id, campaign_id, steps_to_add=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
     
     db_step = SequenceStep(
         campaign_id=campaign_id,
@@ -189,6 +200,11 @@ async def delete_sequence_step(
     
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
+
+    try:
+        enforce_sequence_step_quota(db, current_user.id, campaign_id, steps_to_add=1)
+    except QuotaExceededError as exc:
+        raise_quota_http_error(exc)
     
     db.delete(step)
     db.commit()
