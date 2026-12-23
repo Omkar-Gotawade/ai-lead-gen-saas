@@ -11,6 +11,7 @@ from app.routes import (
     auth_router,
     leads_router,
     email_ai_router,
+    email_reviews_router,
     email_provider_router,
     email_send_router,
     campaigns_router,
@@ -57,6 +58,7 @@ app.add_middleware(RateLimitMiddleware, requests_per_minute=600)
 app.include_router(auth_router)
 app.include_router(leads_router)
 app.include_router(email_ai_router, prefix="/api", tags=["email_ai"])
+app.include_router(email_reviews_router, prefix="/api", tags=["email_reviews"])
 app.include_router(email_provider_router, prefix="/api", tags=["email_provider"])
 app.include_router(email_send_router, prefix="/api", tags=["email_send"])
 app.include_router(campaigns_router, prefix="/api", tags=["campaigns"])

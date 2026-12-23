@@ -247,6 +247,7 @@ async def process_webhook_event(
                     CampaignLeadStatus.PENDING.value,
                     CampaignLeadStatus.QUEUED.value,
                     CampaignLeadStatus.PROCESSING.value,
+                    CampaignLeadStatus.AWAITING_REVIEW.value,
                     CampaignLeadStatus.IN_PROGRESS.value,
                 ]),
                 CampaignLead.replied_at.is_(None),
@@ -293,6 +294,7 @@ async def process_webhook_event(
                     CampaignLeadStatus.PENDING.value,
                     CampaignLeadStatus.QUEUED.value,
                     CampaignLeadStatus.PROCESSING.value,
+                    CampaignLeadStatus.AWAITING_REVIEW.value,
                     CampaignLeadStatus.IN_PROGRESS.value,
                 ]),
             ).with_for_update().all()

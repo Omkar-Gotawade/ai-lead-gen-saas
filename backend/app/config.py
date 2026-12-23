@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     GEMINI_RESEARCH_MODEL: str = ""
     GEMINI_RESEARCH_ENABLE_WEB_SEARCH: bool = True
 
+    # Groq (production AI email provider)
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-20b"
+
     # OpenRouter (used for AI email generation)
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_MODEL: str = "google/gemma-4-31b-it:free"

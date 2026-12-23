@@ -13,6 +13,7 @@ from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_lead import CampaignLead, CampaignLeadStatus
 from app.models.email_provider import EmailProviderSettings
 from app.models.lead import Lead
+from app.models.email_review_draft import EmailReviewDraft, EmailReviewStatus
 from app.models.lead_score import LeadScore, SendEligibility
 from app.models.sequence_step import SequenceStep
 from app.models.sending_log import SendingLog, SendStatus
@@ -57,6 +58,8 @@ def _validate_campaign_send(
     to_email: str,
     step_index: int,
     now: datetime,
+    subject: Optional[str] = None,
+    body: Optional[str] = None,
 ) -> tuple[Optional[CampaignSendContext], Optional[str]]:
     enrollment = db.query(CampaignLead).filter(
         CampaignLead.id == campaign_lead_id
@@ -112,6 +115,35 @@ def _validate_campaign_send(
         SequenceStep.campaign_id == campaign.id,
         SequenceStep.step_index == step_index,
     ).first()
+    if not sequence_step:
+        return None, "stale_campaign_step"
+
+    if campaign_lead.status == CampaignLeadStatus.AWAITING_REVIEW.value:
+        return None, "email_review_not_approved"
+
+    review_draft = db.query(EmailReviewDraft).filter(
+        EmailReviewDraft.campaign_lead_id == campaign_lead.id,
+        EmailReviewDraft.step_index == step_index,
+    ).with_for_update().first()
+    if review_draft is not None:
+        if (
+            review_draft.org_id != campaign.user_id
+            or review_draft.lead_id != lead.id
+            or review_draft.campaign_id != campaign.id
+        ):
+            return None, "email_review_mismatch"
+        if review_draft.status != EmailReviewStatus.APPROVED.value:
+            return None, "email_review_not_approved"
+        if subject is not None and body is not None and (
+            review_draft.subject != subject or review_draft.body != body
+        ):
+            return None, "email_review_content_mismatch"
+    elif (
+        step_index == 1
+        and sequence_step.use_ai_generation
+    ):
+        return None, "email_review_record_missing"
+
     eligible_before_dispatch = (
         campaign_lead.last_step_index == step_index - 1
         and campaign_lead.status in (
@@ -127,7 +159,7 @@ def _validate_campaign_send(
         campaign_lead.last_step_index == step_index
         and campaign_lead.current_step_index == step_index
     )
-    if not sequence_step or not (eligible_before_dispatch or eligible_after_dispatch):
+    if not (eligible_before_dispatch or eligible_after_dispatch):
         return None, "stale_campaign_step"
 
     if step_index > 1:
@@ -386,6 +418,8 @@ def _claim_campaign_step(
             to_email=to_email,
             step_index=step_index,
             now=now,
+            subject=subject,
+            body=body,
         )
         if reason:
             if reason in (
@@ -554,6 +588,9 @@ def _mark_campaign_send_started(
     db.expire_on_commit = False
     try:
         now = datetime.utcnow()
+        # Acquire locks in canonical order (Lead -> CampaignLead -> Campaign ->
+        # EmailReviewDraft -> SendingLog) to match _claim_campaign_step and
+        # prevent PostgreSQL deadlocks under concurrent worker execution.
         context, reason = _validate_campaign_send(
             db,
             user_id=user_id,
@@ -570,6 +607,20 @@ def _mark_campaign_send_started(
         if not sending_log or sending_log.status != SendStatus.CLAIMED:
             db.rollback()
             return None, "send_claim_lost"
+
+        if not reason:
+            context, reason = _validate_campaign_send(
+                db,
+                user_id=user_id,
+                campaign_id=campaign_id,
+                campaign_lead_id=campaign_lead_id,
+                lead_id=lead_id,
+                to_email=to_email,
+                step_index=step_index,
+                now=now,
+                subject=sending_log.subject,
+                body=sending_log.body,
+            )
 
         if reason:
             sending_log.status = SendStatus.FAILED
@@ -721,6 +772,7 @@ def _send_campaign_email(
         return {"status": reason, "message_id": message_id}
 
     try:
+        time.sleep(random.randint(30, 90))
         webhook_custom_args = {
             "prosario_provider_settings_id": str(context.provider.id),
             "prosario_sending_log_id": str(sending_log_id),
@@ -833,6 +885,8 @@ def _send_campaign_email(
     autoretry_for=(Exception,),
     retry_backoff=True,
     retry_kwargs={"max_retries": 5},
+    acks_late=True,
+    reject_on_worker_lost=True,
 )
 def send_email_task(
     self,
@@ -887,7 +941,6 @@ def send_email_task(
     if campaign_send and not lead_id:
         return {"status": "invalid_campaign_context"}
 
-    time.sleep(random.randint(30, 90))
     db = SessionLocal()
     db.expire_on_commit = False
     message_id = None
@@ -1099,6 +1152,7 @@ def send_email_task(
         db.close()
 
         try:
+            time.sleep(random.randint(30, 90))
             custom_args = {
                 "prosario_provider_settings_id": str(provider.id),
                 "prosario_sending_log_id": str(log.id),

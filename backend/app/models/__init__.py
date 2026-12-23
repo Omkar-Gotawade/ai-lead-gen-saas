@@ -24,6 +24,7 @@ from .onboarding import (
     WebsiteAnalysisRecord,
 )
 from .early_access import EarlyAccessApplication
+from .email_review_draft import EmailReviewDraft, EmailReviewStatus
 
 __all__ = [
     "User",
@@ -54,4 +55,6 @@ __all__ = [
     "WebsiteAnalysisRecord",
     "GuidedCampaignState",
     "EarlyAccessApplication",
+    "EmailReviewDraft",
+    "EmailReviewStatus",
 ]

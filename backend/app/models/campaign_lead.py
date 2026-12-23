@@ -13,6 +13,7 @@ class CampaignLeadStatus(str, enum.Enum):
     PENDING = "pending"
     QUEUED = "queued"
     PROCESSING = "processing"
+    AWAITING_REVIEW = "awaiting_review"
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     STOPPED = "stopped"

@@ -1,5 +1,6 @@
 """Email-related Pydantic schemas."""
-from pydantic import BaseModel, EmailStr
+from datetime import datetime
+from pydantic import BaseModel, EmailStr, Field
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -24,6 +25,35 @@ class EmailGenerateResponse(BaseModel):
     selected_subject: Optional[str] = None
     alternative_subjects: Optional[List[str]] = None
     quality_report: Optional[Dict[str, Any]] = None
+    # Factuality & human-review metadata
+    fallback_used: bool = False
+    unsupported_claims: List[str] = Field(default_factory=list)
+    review_required: bool = False
+    review_reasons: List[str] = Field(default_factory=list)
+
+
+class EmailReviewDraftResponse(BaseModel):
+    """Persisted AI email draft awaiting or having completed human review."""
+    id: UUID
+    org_id: UUID
+    campaign_id: UUID
+    campaign_lead_id: UUID
+    lead_id: UUID
+    step_index: int
+    subject: str
+    body: str
+    fallback_used: bool
+    unsupported_claims: List[str] = Field(default_factory=list)
+    review_required: bool
+    review_reasons: List[str] = Field(default_factory=list)
+    status: str
+    reviewed_by: Optional[UUID] = None
+    reviewed_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
 
 
 class EmailSendRequest(BaseModel):

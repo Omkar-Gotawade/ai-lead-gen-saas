@@ -85,6 +85,7 @@ class RedisService:
 
         except Exception as e:
             logger.error(f"Redis error checking duplicate: {e}")
+            cls._client = None
             return True  # Fail open: allow send if Redis has errors
 
     @classmethod
@@ -144,6 +145,7 @@ class RedisService:
             return bool(result)
         except Exception as e:
             logger.error(f"Redis error clearing message: {e}")
+            cls._client = None
             return False
 
     @classmethod

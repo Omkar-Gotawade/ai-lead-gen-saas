@@ -202,6 +202,10 @@ async def generate_email_endpoint(
             selected_subject=generated.selected_subject,
             alternative_subjects=generated.alternative_subjects,
             quality_report=generated.quality_report,
+            fallback_used=bool(getattr(generated, "fallback_used", False)),
+            unsupported_claims=list(getattr(generated, "unsupported_claims", None) or []),
+            review_required=bool(getattr(generated, "review_required", False)),
+            review_reasons=list(getattr(generated, "review_reasons", None) or []),
         )
         
     except ValueError as e:
@@ -221,6 +225,9 @@ async def generate_email_endpoint(
                 body=body,
                 research_notes=research_notes_used,
                 research_status=research_status,
+                fallback_used=True,
+                review_required=True,
+                review_reasons=["AI provider quota exceeded; deterministic fallback used."],
             )
         raise HTTPException(status_code=500, detail=str(e))
     except Exception as e:

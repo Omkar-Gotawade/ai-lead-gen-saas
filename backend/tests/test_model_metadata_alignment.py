@@ -33,6 +33,7 @@ def test_all_23_mapped_tables_are_registered() -> None:
         "website_analyses",
         "guided_campaign_states",
         "early_access_applications",
+        "email_review_drafts",
     }
     assert set(Base.metadata.tables) == expected_tables
 
